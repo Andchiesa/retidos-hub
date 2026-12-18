@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, Clock, MessageSquarePlus, Send, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { AuthUser } from "@/lib/auth";
+import { useLanguage } from "@/lib/i18n";
 
 export interface FeedbackItem {
   id: string;
@@ -34,6 +35,8 @@ export function FeedbackModal({
   user,
   onNotify,
 }: FeedbackModalProps) {
+  const { lang } = useLanguage();
+  const isZh = lang === "zh";
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState("Melhoria");
@@ -207,10 +210,12 @@ export function FeedbackModal({
             </span>
             <div>
               <h3 className="text-base font-extrabold">
-                Feedback & Oportunidades de Melhoria
+                {isZh ? "意见反馈与改进建议" : "Feedback & Oportunidades de Melhoria"}
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Envie sugestões, melhorias ou acompanhe as respostas da gestão
+                {isZh
+                  ? "提交优化建议、业务机会或查看管理层回复"
+                  : "Envie sugestões, melhorias ou acompanhe as respostas da gestão"}
               </p>
             </div>
           </div>
@@ -254,7 +259,11 @@ export function FeedbackModal({
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Descreva sua ideia, oportunidade ou melhoria para o sistema..."
+              placeholder={
+                isZh
+                  ? "请描述您对系统的建议、优化机会或问题..."
+                  : "Descreva sua ideia, oportunidade ou melhoria para o sistema..."
+              }
               className="w-full rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
             />
 
@@ -265,7 +274,13 @@ export function FeedbackModal({
                 className="pill-btn h-9 px-4 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-bold shadow-crimson-glow disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
-                {submitting ? "Enviando..." : "Enviar Feedback"}
+                {submitting
+                  ? isZh
+                    ? "提交中..."
+                    : "Enviando..."
+                  : isZh
+                    ? "提交反馈"
+                    : "Enviar Feedback"}
               </button>
             </div>
           </form>

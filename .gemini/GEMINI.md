@@ -22,3 +22,6 @@ Ao finalizar qualquer tarefa, informe sempre:
 1. O nome da branch criada.
 2. O hash do último commit estável (para rollback imediato, se necessário).
 3. Se houve alguma alteração no Supabase que exija rodar uma migration ou atualizar variáveis de ambiente na Vercel.
+
+## 5. Regra de Cobertura Global (Todas as Telas e Modais)
+- Sempre que uma solicitação afetar **idioma, tema, identidade visual ou filtros globais**, auditar e atualizar **TODAS** as telas e modais do app em uma única entrega: `login/page.tsx`, `dashboard/page.tsx`, `tips-carousel.tsx`, `rm-config-modal.tsx`, `feishu-report-modal.tsx`, `jms-crossref-modal.tsx`, `smart-consultant-modal.tsx` e `feedback-modal.tsx`.

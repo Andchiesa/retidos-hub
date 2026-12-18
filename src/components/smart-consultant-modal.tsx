@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import { Bot, Mic, MicOff, Send, Sparkles, X } from "lucide-react";
 import { formatBRL } from "@/data/mock-dashboard";
+import { translateTratativa, useLanguage } from "@/lib/i18n";
 import {
   formatSnapshotDateBR,
   loadSnapshotByRange,
@@ -42,11 +43,18 @@ interface ChatMessage {
   };
 }
 
-const SUGGESTIONS = [
+const SUGGESTIONS_PT = [
   "Qual é o top 5 bases em franquia?",
   "Compare 14/12 com 15/12 em franquia",
   "Quantos pacotes de expedido mas não chegou no dia 14/12?",
   "Quais as tratativas de hoje em franquia?",
+];
+
+const SUGGESTIONS_ZH = [
+  "加盟商排名前5的网点有哪些？",
+  "对比14/12和15/12的加盟商数据",
+  "14/12有发未到的包裹有多少？",
+  "今天加盟商各处理状态统计",
 ];
 
 const KNOWN_RMS = ["assis", "aurélio", "aurelio", "sunny", "willie"];
@@ -78,17 +86,24 @@ export function SmartConsultantModal({
   availableDates,
   selectedRms,
 }: SmartConsultantModalProps) {
+  const { lang } = useLanguage();
+  const isZh = lang === "zh";
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      text: "Olá! Sou o Consultor J&T. Pergunte por texto ou voz sobre Top 5 / Top 10, compare dias (ex.: 14/12 com 15/12), consulte uma base específica (ex.: F BRM-RJ), um RM ou qualquer tratativa.",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
+  const welcomeMessage: ChatMessage = {
+    id: "welcome",
+    role: "assistant",
+    text: isZh
+      ? "您好！我是极兔智能顾问。您可以文字或语音查询 Top 5 / Top 10、对比日期（如 14/12 和 15/12）、查询指定网点（如 F BRM-RJ）、RM 或任意处理状态。"
+      : "Olá! Sou o Consultor J&T. Pergunte por texto ou voz sobre Top 5 / Top 10, compare dias (ex.: 14/12 com 15/12), consulte uma base específica (ex.: F BRM-RJ), um RM ou qualquer tratativa.",
+  };
+
+  const displayMessages = [welcomeMessage, ...messages];
+  const suggestions = isZh ? SUGGESTIONS_ZH : SUGGESTIONS_PT;
 
   if (!open) return null;
 
@@ -124,17 +139,20 @@ export function SmartConsultantModal({
     }
 
     // Unit (Franquia / Base)
-    let unitLabel = "Franquia + Base";
-    if (lower.includes("franquia")) {
+    let unitLabel = isZh ? "加盟商 + 网点" : "Franquia + Base";
+    if (lower.includes("franquia") || lower.includes("加盟商")) {
       filtered = filtered.filter(
         (r) => r.direcionado.toLowerCase() === "franquia"
       );
-      unitLabel = "Franquia";
-    } else if (/\bde base\b|\bna base\b|\bgrupo base\b/.test(lower)) {
+      unitLabel = isZh ? "加盟商" : "Franquia";
+    } else if (
+      /\bde base\b|\bna base\b|\bgrupo base\b/.test(lower) ||
+      lower.includes("网点")
+    ) {
       filtered = filtered.filter(
         (r) => r.direcionado.toLowerCase() === "base"
       );
-      unitLabel = "Base";
+      unitLabel = isZh ? "网点" : "Base";
     }
 
     // Specific Base code (e.g. "F BRM-RJ", "F VTR-RJ", "PA RIO-RJ")
@@ -256,7 +274,7 @@ export function SmartConsultantModal({
     }
 
     const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "pt-BR";
+    recognition.lang = isZh ? "zh-CN" : "pt-BR";
     recognition.interimResults = true;
     recognition.continuous = false;
 
@@ -295,11 +313,12 @@ export function SmartConsultantModal({
         );
       };
 
-      // Mode A: Compare two specific dates ("compare 14/12 com 15/12" / "diferença entre 14/12 e 15/12")
+      // Mode A: Compare two specific dates
       const isCompare =
         dateMatches.length >= 2 &&
         (lower.includes("compar") ||
           lower.includes("diferen") ||
+          lower.includes("对比") ||
           lower.includes(" vs ") ||
           lower.includes(" x "));
 
@@ -502,21 +521,35 @@ export function SmartConsultantModal({
         .slice(0, topN);
 
       const listTitle = groupByTratativaMode
-        ? `Top ${items.length} Tratativas`
-        : `Top ${items.length} Bases (por maior valor)`;
+        ? isZh
+          ? `前 ${items.length} 项处理状态`
+          : `Top ${items.length} Tratativas`
+        : isZh
+          ? `前 ${items.length} 高发网点（按金额）`
+          : `Top ${items.length} Bases (por maior valor)`;
 
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          text: `Resultado em ${dateLabel}:`,
-          auditLine: `Filtros: ${tratativaLabel} • ${sheetLabel} • ${unitLabel} • ${rmLabel}${baseLabel ? ` • Base ${baseLabel}` : ""}`,
+          text: isZh ? `${dateLabel} 查询结果：` : `Resultado em ${dateLabel}:`,
+          auditLine: `${isZh ? "筛选条件" : "Filtros"}: ${translateTratativa(
+            tratativaLabel,
+            lang
+          )} • ${sheetLabel} • ${unitLabel} • ${rmLabel}${
+            baseLabel ? ` • ${baseLabel}` : ""
+          }`,
           metrics: {
             qtd: totalQtd,
             valor: totalValor,
             listTitle,
-            items,
+            items: items.map((it) => ({
+              ...it,
+              label: groupByTratativaMode
+                ? translateTratativa(it.label, lang)
+                : it.label,
+            })),
           },
         },
       ]);
@@ -596,7 +629,7 @@ export function SmartConsultantModal({
     }
 
     const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "pt-BR";
+    recognition.lang = isZh ? "zh-CN" : "pt-BR";
     recognition.interimResults = true;
     recognition.continuous = false;
 
@@ -640,10 +673,12 @@ export function SmartConsultantModal({
             </span>
             <div>
               <h3 className="text-sm sm:text-base font-extrabold">
-                Consultor Inteligente J&T
+                {isZh ? "极兔智能顾问" : "Consultor Inteligente J&T"}
               </h3>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                Top N, comparativos, bases, RMs, datas e comando de voz
+                {isZh
+                  ? "Top N 排名、日期对比、网点、RM 与语音查询"
+                  : "Top N, comparativos, bases, RMs, datas e comando de voz"}
               </p>
             </div>
           </div>
@@ -658,7 +693,7 @@ export function SmartConsultantModal({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {messages.map((m) => (
+          {displayMessages.map((m) => (
             <div
               key={m.id}
               className={`flex flex-col ${
@@ -782,7 +817,7 @@ export function SmartConsultantModal({
 
         {/* Quick Suggestions */}
         <div className="px-4 py-2 flex items-center gap-1.5 overflow-x-auto border-t border-black/[0.04] dark:border-white/[0.05]">
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <button
               key={s}
               type="button"
@@ -825,8 +860,12 @@ export function SmartConsultantModal({
             onChange={(e) => setInput(e.target.value)}
             placeholder={
               listening
-                ? "Ouvindo... fale sua pergunta em português"
-                : "Ex.: Qual o top 5 do Willie em franquia? ou Compare 14/12 com 15/12"
+                ? isZh
+                  ? "正在聆听... 请说出您的问题"
+                  : "Ouvindo... fale sua pergunta em português"
+                : isZh
+                  ? "例如：加盟商排名前5的网点？或 对比14/12和15/12"
+                  : "Ex.: Qual o top 5 do Willie em franquia? ou Compare 14/12 com 15/12"
             }
             className="flex-1 h-11 rounded-full bg-neutral-100 dark:bg-[#1B1B24] px-4 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
           />
