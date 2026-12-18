@@ -1,45 +1,83 @@
 "use client";
 
-import React from "react";
-import { Globe } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Globe } from "lucide-react";
 import { LangMode, useLanguage } from "@/lib/i18n";
 
-const OPTIONS: Array<{ id: LangMode; label: string; title: string }> = [
-  { id: "pt", label: "PT", title: "Português" },
-  { id: "bilingual", label: "PT·中", title: "Bilíngue (Português + Mandarim)" },
-  { id: "zh", label: "中文", title: "Mandarim (中文)" },
+const OPTIONS: Array<{
+  id: LangMode;
+  short: string;
+  label: string;
+  sub: string;
+}> = [
+  { id: "pt", short: "PT", label: "Português", sub: "Padrão BR" },
+  { id: "bilingual", short: "PT·中", label: "Bilíngue", sub: "Português + 中文" },
+  { id: "zh", short: "中文", label: "中文 (Mandarim)", sub: "全中文界面" },
 ];
 
 export function LanguageToggle() {
   const { lang, setLang } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    if (open) document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [open]);
+
+  const active = OPTIONS.find((o) => o.id === lang) || OPTIONS[0];
 
   return (
-    <div
-      role="group"
-      aria-label="Seletor de idioma"
-      className="inline-flex items-center gap-0.5 rounded-full bg-white/90 dark:bg-[#1C1C23]/90 backdrop-blur-md p-1 border border-black/[0.06] dark:border-white/[0.08] shadow-sm"
-    >
-      <span className="pl-2 pr-1 text-[#E60012] hidden sm:inline-flex items-center">
-        <Globe className="h-3.5 w-3.5" />
-      </span>
-      {OPTIONS.map((opt) => {
-        const active = lang === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            title={opt.title}
-            onClick={() => setLang(opt.id)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
-              active
-                ? "bg-[#E60012] text-white shadow-sm"
-                : "text-neutral-600 dark:text-neutral-300 hover:text-[#E60012]"
-            }`}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Selecionar idioma"
+        title="Idioma / 语言"
+        className="pill-btn h-10 px-3 bg-white/90 dark:bg-[#1C1C23]/90 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] hover:border-[#E60012]/40 text-xs font-bold text-neutral-700 dark:text-neutral-200 shadow-sm whitespace-nowrap"
+      >
+        <Globe className="h-3.5 w-3.5 text-[#E60012]" />
+        <span>{active.short}</span>
+        <ChevronDown
+          className={`h-3 w-3 text-neutral-400 transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-white/95 dark:bg-[#141419]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-1.5 z-50">
+          {OPTIONS.map((opt) => {
+            const isSelected = opt.id === lang;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setLang(opt.id);
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-left transition ${
+                  isSelected
+                    ? "bg-[#FFF0F1] dark:bg-[#E60012]/20 text-[#E60012]"
+                    : "text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.05]"
+                }`}
+              >
+                <div>
+                  <p className="text-xs font-bold leading-tight">{opt.label}</p>
+                  <p className="text-[10px] text-neutral-400">{opt.sub}</p>
+                </div>
+                {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

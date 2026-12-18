@@ -1040,7 +1040,11 @@ export default function DashboardPage() {
                           : "text-neutral-500 dark:text-neutral-400"
                       }`}
                     >
-                      {unit}
+                      {unit === "Franquia"
+                        ? t("franquia")
+                        : unit === "Base"
+                          ? t("base")
+                          : t("todos")}
                     </button>
                   ))}
                 </div>
@@ -1280,7 +1284,16 @@ export default function DashboardPage() {
                 <div className="relative z-10">
                   <div className="flex items-center justify-between mb-5">
                     <h2 className="text-base font-bold">
-                      <BilingualTitle k="consolidado" suffix={`(${unitFilter})`} />
+                      <BilingualTitle
+                        k="consolidado"
+                        suffix={`(${
+                          unitFilter === "Franquia"
+                            ? t("franquia")
+                            : unitFilter === "Base"
+                              ? t("base")
+                              : t("todos")
+                        })`}
+                      />
                     </h2>
                     <button
                       type="button"
@@ -1319,7 +1332,7 @@ export default function DashboardPage() {
                   {/* Hero KPI Glass Box */}
                   <div className="rounded-3xl bg-white/75 dark:bg-[#1B1B23]/80 backdrop-blur-xl border border-black/[0.04] dark:border-white/[0.06] p-5 mb-5">
                     <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Valor Total em Aberto
+                      {t("valorTotalAberto")}
                     </p>
                     <p className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight mt-1">
                       {formatBRL(totalValor)}
@@ -1328,7 +1341,7 @@ export default function DashboardPage() {
                     <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-black/[0.05] dark:border-white/[0.06]">
                       <div>
                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                          Total de Remessas
+                          {t("totalRemessas")}
                         </p>
                         <p className="text-sm font-bold font-mono mt-0.5">
                           {totalQtd.toLocaleString("pt-BR")}
@@ -1336,7 +1349,7 @@ export default function DashboardPage() {
                       </div>
                       <div>
                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                          3 Críticas
+                          {t("tresCriticas")}
                         </p>
                         <p className="text-sm font-bold font-mono text-[#E60012] mt-0.5">
                           {criticasQtd.toLocaleString("pt-BR")}
@@ -1428,7 +1441,7 @@ export default function DashboardPage() {
                   <div className="flex items-end justify-between gap-2 mb-3">
                     <div>
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        Críticas / Total Geral
+                        {t("criticasTotalGeral")}
                       </p>
                       <p className="text-sm font-bold font-mono mt-0.5">
                         {formatBRL(criticasValor)}{" "}
@@ -1439,7 +1452,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        Participação
+                        {t("participacao")}
                       </p>
                       <p className="text-sm font-extrabold font-mono text-[#E60012]">
                         {criticasPct}%
@@ -1464,8 +1477,8 @@ export default function DashboardPage() {
                     <div className="inline-flex rounded-full bg-neutral-100 dark:bg-[#1E1E26] p-1">
                       {(
                         [
-                          { id: "todas", label: "Todas" },
-                          { id: "criticas", label: "3 Críticas" },
+                          { id: "todas", label: t("todas") },
+                          { id: "criticas", label: t("tresCriticas") },
                         ] as const
                       ).map((opt) => (
                         <button
@@ -1487,7 +1500,7 @@ export default function DashboardPage() {
                   <div className="grid grid-cols-12 items-center gap-2 my-auto">
                     <div className="col-span-6 relative h-[170px]">
                       <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center">
-                        <span className="text-[10px] text-neutral-400">Total</span>
+                        <span className="text-[10px] text-neutral-400">{t("total")}</span>
                         <span className="text-base font-extrabold font-mono">
                           {donutCenterQtd.toLocaleString("pt-BR")}
                         </span>
@@ -1618,7 +1631,7 @@ export default function DashboardPage() {
 
                       <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/25 text-xs">
                         <span className="font-mono text-white/95">
-                          {criticasQtd.toLocaleString("pt-BR")} remessas
+                          {criticasQtd.toLocaleString("pt-BR")} {t("remessas")}
                         </span>
                         <span className="font-mono font-semibold">
                           {activeSnapshotDate
@@ -1649,7 +1662,7 @@ export default function DashboardPage() {
                       <BilingualTitle k="responsaveisFeishu" />
                     </h2>
                     <span className="text-[11px] font-medium text-neutral-400">
-                      5 menções
+                      {t("mencoes5")}
                     </span>
                   </div>
 
@@ -1695,7 +1708,13 @@ export default function DashboardPage() {
                               : "text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
                           }`}
                         >
-                          {p}
+                          {p === "Dia"
+                            ? t("dia")
+                            : p === "Semana"
+                              ? t("semana")
+                              : p === "Mês"
+                                ? t("mes")
+                                : t("ano")}
                         </button>
                       ))}
                     </div>
@@ -1772,7 +1791,7 @@ export default function DashboardPage() {
                         <BilingualTitle k="impactoAging" />
                       </h2>
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        Distribuição de pacotes e valor retido por faixa de dias
+                        {t("agingSub")}
                       </p>
                     </div>
                   </div>
@@ -1801,7 +1820,7 @@ export default function DashboardPage() {
                           {formatBRL(b.valor)}
                         </p>
                         <p className="text-[11px] font-mono text-neutral-500 mt-0.5">
-                          {b.qtd.toLocaleString("pt-BR")} pacotes
+                          {b.qtd.toLocaleString("pt-BR")} {t("pacotes")}
                         </p>
                         <div className="mt-2.5 h-1.5 w-full rounded-full bg-neutral-200 dark:bg-[#252530] overflow-hidden">
                           <div
