@@ -1,0 +1,717 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { toBlob, toPng } from "html-to-image";
+import {
+  Check,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Pencil,
+  RotateCcw,
+  Send,
+  X,
+} from "lucide-react";
+import {
+  CRITICAL_TRATATIVAS,
+  groupByBaseForTratativa,
+  groupByTratativa,
+  PivotRow,
+  SheetKind,
+  ShipmentRecord,
+} from "@/lib/excel-parser";
+import { formatBRL, RESPONSAVEIS_FEISHU } from "@/data/mock-dashboard";
+
+interface FeishuReportModalProps {
+  open: boolean;
+  onClose: () => void;
+  records: ShipmentRecord[];
+  defaultSheet: SheetKind;
+  defaultUnit: string;
+  rms: string[];
+  ufs: string[];
+  onNotify: (msg: string) => void;
+}
+
+function PivotPrintTable({
+  id,
+  title,
+  columnTitle,
+  rows,
+  onCopyImage,
+  onDownloadImage,
+  onRegisterRef,
+}: {
+  id: string;
+  title: string;
+  columnTitle: string;
+  rows: PivotRow[];
+  onCopyImage: (el: HTMLDivElement | null, title: string) => void;
+  onDownloadImage: (el: HTMLDivElement | null, filename: string) => void;
+  onRegisterRef?: (el: HTMLDivElement | null) => void;
+}) {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const totalQtd = rows.reduce((acc, r) => acc + r.qtd, 0);
+  const totalValor = rows.reduce((acc, r) => acc + r.valor, 0);
+
+  const setRefs = (el: HTMLDivElement | null) => {
+    (tableRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+    onRegisterRef?.(el);
+  };
+
+  return (
+    <div className="rounded-3xl bg-neutral-50 dark:bg-[#191921] border border-black/[0.06] dark:border-white/[0.08] p-4 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700 dark:text-neutral-200">
+            {title}
+          </h4>
+          <p className="text-[11px] text-neutral-500">
+            {rows.length} linhas • {totalQtd.toLocaleString("pt-BR")} remessas
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onCopyImage(tableRef.current, title)}
+            className="pill-btn h-8 px-3 bg-[#E60012] hover:bg-[#C80010] text-white text-[11px] font-semibold"
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            Copiar Print
+          </button>
+          <button
+            type="button"
+            onClick={() => onDownloadImage(tableRef.current, `${id}.png`)}
+            className="pill-btn h-8 px-3 bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:border-[#E60012] text-[11px] font-semibold"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PNG
+          </button>
+        </div>
+      </div>
+
+      {/* Print-ready table (clean white background + J&T crimson header matching corporate report) */}
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+        <div ref={setRefs} className="bg-white text-black min-w-[420px]">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#B8000F] text-white">
+                <th className="py-2 px-3 text-left font-bold">{columnTitle}</th>
+                <th className="py-2 px-3 text-center font-bold w-24">Qtd</th>
+                <th className="py-2 px-3 text-right font-bold w-36">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={3}
+                    className="py-6 text-center text-neutral-400 italic"
+                  >
+                    Nenhum registro encontrado para este filtro.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row, idx) => (
+                  <tr
+                    key={row.label}
+                    className={idx % 2 === 1 ? "bg-neutral-50" : "bg-white"}
+                  >
+                    <td className="py-1.5 px-3 font-semibold text-neutral-900">
+                      {row.label}
+                    </td>
+                    <td className="py-1.5 px-3 text-center font-bold font-mono text-neutral-900">
+                      {row.qtd.toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-bold font-mono text-neutral-900">
+                      {formatBRL(row.valor)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            <tfoot>
+              <tr className="bg-[#B8000F] text-white font-bold">
+                <td className="py-2 px-3">Total geral</td>
+                <td className="py-2 px-3 text-center font-mono">
+                  {totalQtd.toLocaleString("pt-BR")}
+                </td>
+                <td className="py-2 px-3 text-right font-mono">
+                  {formatBRL(totalValor)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function FeishuReportModal({
+  open,
+  onClose,
+  records,
+  defaultSheet,
+  defaultUnit,
+  rms,
+  ufs,
+  onNotify,
+}: FeishuReportModalProps) {
+  const [sheet, setSheet] = useState<SheetKind>("Retidos");
+  const [unit, setUnit] = useState<string>("Base");
+
+  useEffect(() => {
+    if (open) {
+      setSheet("Retidos");
+      setUnit("Base");
+    }
+  }, [open]);
+  const [rmFilter, setRmFilter] = useState<string>("Todos");
+  const [ufFilter, setUfFilter] = useState<string>("Todos");
+  const [valueMode, setValueMode] = useState<"auto" | "custom">("auto");
+  const [minValue, setMinValue] = useState<number>(400);
+  const [mentions, setMentions] = useState<string>(
+    RESPONSAVEIS_FEISHU.map((r) => r.mention).join(" ")
+  );
+  const [copiedText, setCopiedText] = useState(false);
+  const [editingReportText, setEditingReportText] = useState(false);
+  const [customReportText, setCustomReportText] = useState<string | null>(null);
+  const [draftReportText, setDraftReportText] = useState("");
+  const [copiedSteps, setCopiedSteps] = useState<Record<string, boolean>>({});
+  const tableRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
+
+  useEffect(() => {
+    if (open) {
+      setSheet("Retidos");
+      setUnit("Base");
+      setCopiedSteps({});
+      setEditingReportText(false);
+      try {
+        const saved = localStorage.getItem("jt_hub_custom_report_text");
+        if (saved) setCustomReportText(saved);
+      } catch {
+        // ignore
+      }
+    }
+  }, [open]);
+
+  const filteredRecords = useMemo(() => {
+    return records.filter((r) => {
+      if (r.sheet !== sheet) return false;
+      if (unit !== "Todos" && r.direcionado.toLowerCase() !== unit.toLowerCase()) {
+        return false;
+      }
+      if (rmFilter !== "Todos" && r.rm !== rmFilter) return false;
+      if (ufFilter !== "Todos" && r.uf !== ufFilter) return false;
+      return true;
+    });
+  }, [records, sheet, unit, rmFilter, ufFilter]);
+
+  const tratativasRows = useMemo(
+    () => groupByTratativa(filteredRecords),
+    [filteredRecords]
+  );
+
+  const criticalTables = useMemo(
+    () =>
+      CRITICAL_TRATATIVAS.map((name) => {
+        const allRows = groupByBaseForTratativa(filteredRecords, name);
+        let rows = allRows;
+        let appliedRule = "Todos os valores";
+
+        if (valueMode === "auto") {
+          const above500 = allRows.filter((r) => r.valor >= 500);
+          const above400 = allRows.filter((r) => r.valor >= 400);
+          const above24 = allRows.filter((r) => r.valor > 24);
+          if (above500.length >= 5) {
+            rows = above500;
+            appliedRule = "Auto: ≥ R$ 500";
+          } else if (above400.length > 0) {
+            rows = above400;
+            appliedRule = "Auto: ≥ R$ 400";
+          } else if (above24.length > 0) {
+            rows = above24;
+            appliedRule = "Auto: > R$ 24";
+          }
+        } else if (minValue > 0) {
+          rows = allRows.filter((r) => r.valor >= minValue);
+          appliedRule = `Corte: ≥ R$ ${minValue.toLocaleString("pt-BR")}`;
+        }
+
+        return {
+          name,
+          appliedRule,
+          rows,
+        };
+      }),
+    [filteredRecords, valueMode, minValue]
+  );
+
+  if (!open) return null;
+
+  const defaultReportText = `Bom dia!\n\n${mentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
+    sheet === "Retidos" ? "retidos" : "sem movimentação"
+  } (${unit}): Em Base, Pedido sem prestação de conta e Expedido mas não chegou.\n\nSolicito que verifiquem esses casos e tomem as devidas providências com urgência.\n\n\nEm Base:\n\n\nPedido sem prestação de conta:\n\n\nExpedido mas não chegou:`;
+
+  const reportText = customReportText ?? defaultReportText;
+
+  const handleSaveCustomText = () => {
+    const cleaned = draftReportText.trim();
+    if (!cleaned) return;
+    setCustomReportText(cleaned);
+    setEditingReportText(false);
+    try {
+      localStorage.setItem("jt_hub_custom_report_text", cleaned);
+    } catch {
+      // ignore
+    }
+    onNotify("Texto do reporte salvo!");
+  };
+
+  const handleResetReportText = () => {
+    setCustomReportText(null);
+    setEditingReportText(false);
+    try {
+      localStorage.removeItem("jt_hub_custom_report_text");
+    } catch {
+      // ignore
+    }
+    onNotify("Texto padrão restaurado.");
+  };
+
+  const handleCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(reportText);
+      setCopiedText(true);
+      setCopiedSteps((prev) => ({ ...prev, text: true }));
+      onNotify("Texto do reporte Feishu copiado!");
+      setTimeout(() => setCopiedText(false), 2000);
+    } catch {
+      onNotify("Não foi possível copiar o texto automaticamente.");
+    }
+  };
+
+  const handleCopyStepImage = async (idx: number, label: string) => {
+    await handleCopyImage(tableRefs.current[idx], label);
+    setCopiedSteps((prev) => ({ ...prev, [`img-${idx}`]: true }));
+  };
+
+  const handleDownloadAllPrints = async () => {
+    const names = [
+      `1-tratativas-${sheet}-${unit}.png`,
+      `2-em-base-${sheet}-${unit}.png`,
+      `3-sem-prestacao-${sheet}-${unit}.png`,
+      `4-expedido-${sheet}-${unit}.png`,
+    ];
+    for (let i = 0; i < 4; i++) {
+      await handleDownloadImage(tableRefs.current[i], names[i]);
+    }
+    onNotify("Os 4 prints numerados (.png) foram baixados!");
+  };
+
+  const handleCopyImage = async (el: HTMLDivElement | null, title: string) => {
+    if (!el) return;
+    try {
+      const blob = await toBlob(el, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      if (blob && navigator.clipboard && "write" in navigator.clipboard) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": blob }),
+        ]);
+        onNotify(`Print "${title}" copiado! Cole direto no Feishu (Ctrl+V).`);
+      } else {
+        await handleDownloadImage(el, `${title.toLowerCase().replace(/\s+/g, "-")}.png`);
+      }
+    } catch {
+      await handleDownloadImage(el, `${title.toLowerCase().replace(/\s+/g, "-")}.png`);
+    }
+  };
+
+  const handleDownloadImage = async (
+    el: HTMLDivElement | null,
+    filename: string
+  ) => {
+    if (!el) return;
+    try {
+      const dataUrl = await toPng(el, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = dataUrl;
+      link.click();
+      onNotify(`Imagem ${filename} baixada com sucesso!`);
+    } catch {
+      onNotify("Erro ao gerar imagem da tabela.");
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-6">
+      <div className="w-full max-w-6xl max-h-[92vh] rounded-[28px] bg-white dark:bg-[#121218] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08]">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl jt-crimson-gradient text-white shadow-crimson-glow">
+              <Send className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold">
+                Gerador de Reporte Feishu (Lark)
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                Fluxo em 4 reportes (Base e Franquia • Retidos e Sem Mov) com corte inteligente de valor e 4 prints prontos
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="pill-btn h-9 w-9 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-600 dark:text-neutral-300 hover:bg-[#E60012] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* 4-Report Quick Flow Bar */}
+        <div className="flex flex-wrap items-center gap-2 px-6 py-2.5 bg-white dark:bg-[#121218] border-b border-black/[0.05] dark:border-white/[0.06]">
+          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400 mr-1">
+            Sequência:
+          </span>
+          {(
+            [
+              { label: "1. Base • Retidos", u: "Base", s: "Retidos" },
+              { label: "2. Base • Sem Mov", u: "Base", s: "Sem Mov" },
+              { label: "3. Franquia • Retidos", u: "Franquia", s: "Retidos" },
+              { label: "4. Franquia • Sem Mov", u: "Franquia", s: "Sem Mov" },
+            ] as const
+          ).map((preset) => {
+            const active = unit === preset.u && sheet === preset.s;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setUnit(preset.u);
+                  setSheet(preset.s);
+                }}
+                className={`pill-btn px-3 py-1 text-[11px] font-bold transition ${
+                  active
+                    ? "bg-[#E60012] text-white shadow-sm"
+                    : "bg-neutral-100 dark:bg-[#1C1C24] text-neutral-600 dark:text-neutral-300 hover:text-[#E60012]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filter Bar */}
+        <div className="flex flex-wrap items-center gap-3 px-6 py-3.5 bg-neutral-50/80 dark:bg-[#16161E] border-b border-black/[0.05] dark:border-white/[0.06]">
+          {/* Guia */}
+          <div className="inline-flex rounded-full bg-white dark:bg-[#1E1E28] p-1 border border-black/[0.06] dark:border-white/[0.08]">
+            {(["Retidos", "Sem Mov"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSheet(s)}
+                className={`pill-btn px-3.5 py-1 text-xs font-semibold ${
+                  sheet === s
+                    ? "bg-[#E60012] text-white"
+                    : "text-neutral-500 dark:text-neutral-400"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          {/* Direcionado */}
+          <div className="inline-flex rounded-full bg-white dark:bg-[#1E1E28] p-1 border border-black/[0.06] dark:border-white/[0.08]">
+            {["Franquia", "Base", "Todos"].map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setUnit(u)}
+                className={`pill-btn px-3.5 py-1 text-xs font-semibold ${
+                  unit === u
+                    ? "bg-[#111217] dark:bg-white text-white dark:text-[#111217]"
+                    : "text-neutral-500 dark:text-neutral-400"
+                }`}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
+
+          {/* Corte Inteligente de Valor (R$) */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-white dark:bg-[#1E1E28] px-2.5 py-1 border border-black/[0.06] dark:border-white/[0.08]">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 pl-1">
+              Corte R$:
+            </span>
+            <button
+              type="button"
+              onClick={() => setValueMode("auto")}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${
+                valueMode === "auto"
+                  ? "bg-[#E60012] text-white"
+                  : "text-neutral-500 dark:text-neutral-400 hover:text-[#E60012]"
+              }`}
+            >
+              Auto
+            </button>
+            {[500, 400, 24, 0].map((val) => {
+              const active = valueMode === "custom" && minValue === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setValueMode("custom");
+                    setMinValue(val);
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                    active
+                      ? "bg-[#111217] dark:bg-white text-white dark:text-[#111217]"
+                      : "text-neutral-500 dark:text-neutral-400 hover:text-[#E60012]"
+                  }`}
+                >
+                  {val === 0 ? "Todos" : `≥${val}`}
+                </button>
+              );
+            })}
+            <input
+              type="number"
+              min={0}
+              step={10}
+              value={valueMode === "custom" ? minValue : ""}
+              onChange={(e) => {
+                setValueMode("custom");
+                setMinValue(Math.max(0, Number(e.target.value) || 0));
+              }}
+              placeholder="Outro R$"
+              className="w-20 h-6 rounded-full bg-neutral-100 dark:bg-[#14141B] px-2.5 text-[11px] font-mono text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#E60012]"
+            />
+          </div>
+
+          {/* RM Filter */}
+          {rms.length > 0 && (
+            <select
+              value={rmFilter}
+              onChange={(e) => setRmFilter(e.target.value)}
+              className="h-8 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-semibold focus:outline-none"
+            >
+              <option value="Todos">RM: Todos</option>
+              {rms.map((rm) => (
+                <option key={rm} value={rm}>
+                  RM: {rm}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* UF Filter */}
+          {ufs.length > 0 && (
+            <select
+              value={ufFilter}
+              onChange={(e) => setUfFilter(e.target.value)}
+              className="h-8 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-semibold focus:outline-none"
+            >
+              <option value="Todos">UF: Todas</option>
+              {ufs.map((uf) => (
+                <option key={uf} value={uf}>
+                  UF: {uf}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <span className="ml-auto text-xs font-mono font-semibold text-[#E60012]">
+            {filteredRecords.length.toLocaleString("pt-BR")} registros filtrados
+          </span>
+        </div>
+
+        {/* Modal Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Text Section */}
+          <div className="rounded-3xl bg-neutral-50 dark:bg-[#191921] border border-black/[0.06] dark:border-white/[0.08] p-5 space-y-3">
+            {/* Sequential 1-Click Copy Bar for Feishu */}
+            <div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-black/[0.05] dark:border-white/[0.06]">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 mr-1">
+                Copiar em ordem:
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyText}
+                className={`pill-btn h-8 px-3 text-[11px] font-bold transition ${
+                  copiedSteps.text
+                    ? "bg-emerald-600 text-white"
+                    : "bg-[#E60012] text-white"
+                }`}
+              >
+                {copiedSteps.text ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                1. Texto
+              </button>
+              {[
+                { idx: 0, label: "2. Tratativas" },
+                { idx: 1, label: "3. Em Base" },
+                { idx: 2, label: "4. Sem Prestação" },
+                { idx: 3, label: "5. Expedido" },
+              ].map((step) => {
+                const done = copiedSteps[`img-${step.idx}`];
+                return (
+                  <button
+                    key={step.idx}
+                    type="button"
+                    onClick={() => handleCopyStepImage(step.idx, step.label)}
+                    className={`pill-btn h-8 px-3 text-[11px] font-bold transition ${
+                      done
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:border-[#E60012] hover:text-[#E60012]"
+                    }`}
+                  >
+                    {done ? <Check className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
+                    {step.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleDownloadAllPrints}
+                className="ml-auto pill-btn h-8 px-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[11px] font-bold"
+              >
+                <Download className="h-3 w-3" />
+                Baixar 4 PNGs
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700 dark:text-neutral-200">
+                1. Texto do Reporte (Feishu)
+              </h4>
+              <div className="flex flex-wrap items-center gap-2">
+                {editingReportText ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSaveCustomText}
+                      className="pill-btn h-8 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Salvar Texto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingReportText(false)}
+                      className="pill-btn h-8 px-3 bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-xs font-semibold"
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftReportText(reportText);
+                        setEditingReportText(true);
+                      }}
+                      className="pill-btn h-8 px-3.5 bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:border-[#E60012] hover:text-[#E60012] text-xs font-semibold"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Editar Texto
+                    </button>
+                    {customReportText && (
+                      <button
+                        type="button"
+                        onClick={handleResetReportText}
+                        title="Restaurar texto padrão"
+                        className="pill-btn h-8 px-3 bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-neutral-500 hover:text-[#E60012] text-xs font-semibold"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Padrão
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCopyText}
+                      className="pill-btn h-8 px-3.5 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-semibold shadow-crimson-glow"
+                    >
+                      {copiedText ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Copiado!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copiar Texto
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-neutral-500 mb-1">
+                @Menções (editável)
+              </label>
+              <input
+                type="text"
+                value={mentions}
+                onChange={(e) => setMentions(e.target.value)}
+                className="w-full h-9 rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-4 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+            </div>
+
+            {editingReportText ? (
+              <textarea
+                rows={10}
+                value={draftReportText}
+                onChange={(e) => setDraftReportText(e.target.value)}
+                className="w-full rounded-2xl bg-white dark:bg-[#121218] border border-[#E60012]/40 p-4 text-xs font-sans text-neutral-800 dark:text-neutral-200 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+            ) : (
+              <pre className="whitespace-pre-wrap rounded-2xl bg-white dark:bg-[#121218] border border-black/[0.06] dark:border-white/[0.08] p-4 text-xs font-sans text-neutral-800 dark:text-neutral-200 leading-relaxed">
+                {reportText}
+              </pre>
+            )}
+          </div>
+
+          {/* 4 Print Tables Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <PivotPrintTable
+              id={`tratativas-${sheet}-${unit}`}
+              title="Print 1 — Consolidado por Tratativa"
+              columnTitle="Tratativa"
+              rows={tratativasRows}
+              onCopyImage={handleCopyImage}
+              onDownloadImage={handleDownloadImage}
+              onRegisterRef={(el) => {
+                tableRefs.current[0] = el;
+              }}
+            />
+
+            {criticalTables.map((ct, i) => (
+              <PivotPrintTable
+                key={ct.name}
+                id={`critica-${i + 2}-${sheet}-${unit}`}
+                title={`Print ${i + 2} — ${ct.name}`}
+                columnTitle="Nome da base de entrega"
+                rows={ct.rows}
+                onCopyImage={handleCopyImage}
+                onDownloadImage={handleDownloadImage}
+                onRegisterRef={(el) => {
+                  tableRefs.current[i + 1] = el;
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,114 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+
+export type LangMode = "pt" | "bilingual" | "zh";
+
+const STORAGE_KEY = "jt_hub_lang_mode";
+
+export const DICT = {
+  dashboard: { pt: "Dashboard", zh: "仪表盘" },
+  reporteFeishu: { pt: "Reporte Feishu", zh: "飞书汇报" },
+  cruzamentoJms: { pt: "Cruzamento JMS", zh: "JMS核对" },
+  cobrancas: { pt: "Cobranças", zh: "催办记录" },
+  ola: { pt: "Olá,", zh: "您好，" },
+  incluirPlanilha: { pt: "Incluir Planilha", zh: "导入表格" },
+  consolidado: { pt: "Consolidado", zh: "数据汇总" },
+  valorTotalAberto: { pt: "Valor Total em Aberto", zh: "待处理总金额" },
+  totalRemessas: { pt: "Total de Remessas", zh: "总票数" },
+  tresCriticas: { pt: "3 Críticas", zh: "三大重点" },
+  impacto3Criticas: { pt: "Impacto das 3 Críticas", zh: "三大重点影响" },
+  tratativas: { pt: "Tratativas", zh: "处理状态" },
+  focoCobranca: { pt: "Foco da Cobrança", zh: "催办重点" },
+  volumeCritico: { pt: "Volume Crítico para Reporte", zh: "重点汇报金额" },
+  gerarReporte: { pt: "Gerar Reporte Feishu (Texto + 4 Prints)", zh: "生成飞书汇报（文本 + 4张图）" },
+  responsaveisFeishu: { pt: "Responsáveis Feishu", zh: "飞书负责人" },
+  basesOfensoras: { pt: "Bases Mais Ofensoras", zh: "高发网点排名" },
+  impactoAging: { pt: "Impacto por Tempo Parado (Aging)", zh: "滞留时长影响" },
+  consultorJT: { pt: "Consultor J&T", zh: "极兔顾问" },
+  meusRmsTodos: { pt: "Meus RMs: Todos", zh: "我的RM：全部" },
+  buscarPlaceholder: { pt: "Buscar base ou remessa...", zh: "搜索网点或运单号..." },
+} as const;
+
+export type DictKey = keyof typeof DICT;
+
+interface LanguageContextValue {
+  lang: LangMode;
+  setLang: (mode: LangMode) => void;
+  t: (key: DictKey) => string;
+  zhOf: (key: DictKey) => string;
+}
+
+const LanguageContext = createContext<LanguageContextValue>({
+  lang: "pt",
+  setLang: () => {},
+  t: (key) => DICT[key].pt,
+  zhOf: (key) => DICT[key].zh,
+});
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<LangMode>("pt");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY) as LangMode | null;
+      if (saved === "pt" || saved === "bilingual" || saved === "zh") {
+        setLangState(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setLang = (mode: LangMode) => {
+    setLangState(mode);
+    try {
+      localStorage.setItem(STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
+
+  const t = (key: DictKey): string => {
+    const entry = DICT[key];
+    if (lang === "zh") return entry.zh;
+    return entry.pt;
+  };
+
+  const zhOf = (key: DictKey): string => DICT[key].zh;
+
+  return (
+    <LanguageContext.Provider value={{ lang, setLang, t, zhOf }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function useLanguage() {
+  return useContext(LanguageContext);
+}
+
+export function BilingualTitle({
+  k,
+  suffix,
+  className = "",
+}: {
+  k: DictKey;
+  suffix?: string;
+  className?: string;
+}) {
+  const { lang, t, zhOf } = useLanguage();
+  return (
+    <span className={`inline-flex items-baseline gap-1.5 ${className}`}>
+      <span>
+        {t(k)}
+        {suffix ? ` ${suffix}` : ""}
+      </span>
+      {lang === "bilingual" && (
+        <span className="text-[0.78em] font-normal text-neutral-400 dark:text-neutral-500 tracking-wide">
+          {zhOf(k)}
+        </span>
+      )}
+    </span>
+  );
+}
