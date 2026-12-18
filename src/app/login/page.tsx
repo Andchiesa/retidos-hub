@@ -155,7 +155,7 @@ export default function LoginPage() {
               <div className="flex items-center justify-between mb-7">
                 <JTLogo variant="auto" className="h-6 w-[108px]" />
                 <span className="text-xs font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
-                  Control Hub
+                  {lang === "zh" ? "控制中心" : "Control Hub"}
                 </span>
               </div>
 
@@ -280,8 +280,12 @@ export default function LoginPage() {
                 <div className="pt-3 flex items-center justify-between gap-3">
                   <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400 max-w-[190px]">
                     {mode === "reset"
-                      ? "Enviaremos um link seguro para redefinir sua senha."
-                      : "Gestão cirúrgica de Retidos, Sem Movimentação e cobranças JMS."}
+                      ? lang === "zh"
+                        ? "我们将发送安全链接以重置您的密码。"
+                        : "Enviaremos um link seguro para redefinir sua senha."
+                      : lang === "zh"
+                        ? "滞留件、无动静件及JMS精准催办管理。"
+                        : "Gestão cirúrgica de Retidos, Sem Movimentação e cobranças JMS."}
                   </p>
 
                   <button
@@ -344,14 +348,18 @@ export default function LoginPage() {
           {/* Bottom-left Obsidian Info Card */}
           <div className="rounded-[26px] bg-[#111217] dark:bg-[#17171E] text-white p-6 shadow-bento-dark border border-white/[0.06] flex items-end justify-between">
             <div>
-              <p className="text-lg font-bold tracking-tight">Retidos & Sem Mov</p>
+              <p className="text-lg font-bold tracking-tight">
+                {lang === "zh" ? "滞留与无动静" : "Retidos & Sem Mov"}
+              </p>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Reporte Feishu • Cruzamento JMS
+                {lang === "zh"
+                  ? "飞书汇报 • JMS核对"
+                  : "Reporte Feishu • Cruzamento JMS"}
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF4D5E]">
               <Sparkles className="h-3.5 w-3.5" />
-              Etapa 1
+              {lang === "zh" ? "在线运行" : "Produção"}
             </span>
           </div>
         </div>
@@ -398,8 +406,10 @@ export default function LoginPage() {
               </p>
             </div>
             <div className="text-right text-[11px] font-medium text-neutral-500 dark:text-neutral-400 leading-snug shrink-0">
-              <p>Operações RJ</p>
-              <p className="text-[#E60012] font-semibold">Franquias & Bases</p>
+              <p>{lang === "zh" ? "里约运营中心" : "Operações RJ"}</p>
+              <p className="text-[#E60012] font-semibold">
+                {lang === "zh" ? "加盟商与网点" : "Franquias & Bases"}
+              </p>
             </div>
           </div>
 
@@ -466,7 +476,7 @@ export default function LoginPage() {
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
                 <span className="text-[10px] font-mono text-neutral-400 dark:text-neutral-500 ml-1">
-                  Toque na esfera
+                  {lang === "zh" ? "点击球体" : "Toque na esfera"}
                 </span>
               </div>
             </div>
