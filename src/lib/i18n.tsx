@@ -59,6 +59,34 @@ export const DICT = {
 
 export type DictKey = keyof typeof DICT;
 
+const TRATATIVA_ZH: Record<string, string> = {
+  "em base": "滞留网点",
+  "pedido sem prestação de conta": "未核销订单",
+  "expedido mas não chegou": "有发未到",
+  "em trânsito (24h)": "运输中(24h)",
+  "em transferência": "中转中",
+  "realizar nova tentativa de entrega": "重新派送",
+  "solicitar devolução": "申请退件",
+  "pedido em lote": "批量件",
+  "insucesso": "派送失败",
+  "revisão em andamento": "审核中",
+  "avaria": "破损件",
+  "pacote fora do padrão": "超规件",
+  "erro de triagem": "分拣错误",
+  "devolução aprovada - etiqueta impressa": "退件已批(已打单)",
+  "devolução aprovada e aguardando fluxo": "退件已批待流转",
+  "devolução embarcador": "退回发件人",
+  "mercadorias incompletas": "货物不全",
+  "fiscalização tributária": "税务查验",
+  "coletado pelo motorista, mas não processado": "司机已揽未处理",
+  "coletado, mas não processado": "已揽未处理",
+};
+
+export function translateTratativa(name: string, lang: LangMode): string {
+  if (lang !== "zh") return name;
+  return TRATATIVA_ZH[name.trim().toLowerCase()] || name;
+}
+
 interface LanguageContextValue {
   lang: LangMode;
   setLang: (mode: LangMode) => void;

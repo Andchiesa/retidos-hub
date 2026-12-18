@@ -67,7 +67,7 @@ import {
   parseRetidosWorkbook,
 } from "@/lib/excel-parser";
 import { CrossRefStatus, CrossRefSummary } from "@/lib/jms-matcher";
-import { BilingualTitle, useLanguage } from "@/lib/i18n";
+import { BilingualTitle, translateTratativa, useLanguage } from "@/lib/i18n";
 import {
   formatSnapshotDateBR,
   listAvailableSnapshotDates,
@@ -527,27 +527,31 @@ export default function DashboardPage() {
     const tQtd = filteredRealRecords.reduce((a, r) => a + (r.count ?? 1), 0);
     const tVal = filteredRealRecords.reduce((a, r) => a + r.valor, 0);
 
-    const mappedTratativas = grouped.slice(0, 6).map((row, idx) => ({
-      name: row.label,
-      shortName:
-        row.label.length > 14 ? `${row.label.slice(0, 12)}…` : row.label,
-      qtd: row.qtd,
-      valor: row.valor,
-      critica: Boolean(row.critica),
-      color: CHART_COLORS[idx % CHART_COLORS.length],
-    }));
+    const mappedTratativas = grouped.slice(0, 6).map((row, idx) => {
+      const disp = translateTratativa(row.label, lang);
+      return {
+        name: disp,
+        shortName: disp.length > 14 ? `${disp.slice(0, 12)}…` : disp,
+        qtd: row.qtd,
+        valor: row.valor,
+        critica: Boolean(row.critica),
+        color: CHART_COLORS[idx % CHART_COLORS.length],
+      };
+    });
 
     const crits = grouped
       .filter((r) => r.critica)
-      .map((row, idx) => ({
-        name: row.label,
-        shortName:
-          row.label.length > 14 ? `${row.label.slice(0, 12)}…` : row.label,
-        qtd: row.qtd,
-        valor: row.valor,
-        critica: true,
-        color: CHART_COLORS[idx % 3],
-      }));
+      .map((row, idx) => {
+        const disp = translateTratativa(row.label, lang);
+        return {
+          name: disp,
+          shortName: disp.length > 14 ? `${disp.slice(0, 12)}…` : disp,
+          qtd: row.qtd,
+          valor: row.valor,
+          critica: true,
+          color: CHART_COLORS[idx % 3],
+        };
+      });
 
     const cQtd = crits.reduce((a, i) => a + i.qtd, 0);
     const cVal = crits.reduce((a, i) => a + i.valor, 0);
@@ -563,8 +567,9 @@ export default function DashboardPage() {
           else sm += r.valor;
         }
       }
+      const disp = translateTratativa(name, lang);
       return {
-        label: name.length > 10 ? `${name.slice(0, 9)}…` : name,
+        label: disp.length > 10 ? `${disp.slice(0, 9)}…` : disp,
         retidos: Number((ret / 1000).toFixed(1)),
         semMov: Number((sm / 1000).toFixed(1)),
       };
@@ -602,7 +607,7 @@ export default function DashboardPage() {
       barSeriesDisplay: barSeries,
       topBasesDisplay: topBases,
     };
-  }, [filteredRealRecords, scopeTab]);
+  }, [filteredRealRecords, scopeTab, lang]);
 
   // Impacto por Aging (1 dia, 2 dias, 3-4 dias, 5-7 dias, 8+ dias)
   const agingBuckets = useMemo(() => {
@@ -1618,7 +1623,19 @@ export default function DashboardPage() {
                     <div className="relative z-10">
                       <div className="flex items-center justify-between mb-6">
                         <span className="rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[11px] font-semibold">
-                          {unitFilter} • {workbookData ? "Real" : "Preview"}
+                          {unitFilter === "Franquia"
+                            ? t("franquia")
+                            : unitFilter === "Base"
+                              ? t("base")
+                              : t("todos")}{" "}
+                          •{" "}
+                          {workbookData
+                            ? lang === "zh"
+                              ? "实时"
+                              : "Real"
+                            : lang === "zh"
+                              ? "预览"
+                              : "Preview"}
                         </span>
                         <JTLogo variant="white" className="h-5 w-[90px]" />
                       </div>
