@@ -10,16 +10,21 @@ import {
 } from "lucide-react";
 
 import { OFFICIAL_JT_TIPS } from "@/data/feishu-knowledge-tips";
+import { useLanguage } from "@/lib/i18n";
 
 export interface DashboardTip {
   tag: string;
+  tagZh?: string;
   title: string;
+  titleZh?: string;
   description: string;
+  descriptionZh?: string;
 }
 
 const AUTO_INTERVAL_MS = 6500;
 
 export function TipsCarousel({ tips = OFFICIAL_JT_TIPS }: { tips?: DashboardTip[] }) {
+  const { lang } = useLanguage();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -58,15 +63,17 @@ export function TipsCarousel({ tips = OFFICIAL_JT_TIPS }: { tips?: DashboardTip[
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-mono font-extrabold uppercase tracking-[0.14em] text-[#E60012]">
-              {current.tag}
+              {lang === "zh" && current.tagZh ? current.tagZh : current.tag}
             </span>
             <span className="text-neutral-300 dark:text-neutral-700 text-xs">/</span>
             <p className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white truncate">
-              {current.title}
+              {lang === "zh" && current.titleZh ? current.titleZh : current.title}
             </p>
           </div>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
-            {current.description}
+            {lang === "zh" && current.descriptionZh
+              ? current.descriptionZh
+              : current.description}
           </p>
         </div>
       </div>

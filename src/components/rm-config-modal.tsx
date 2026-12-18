@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Plus, Users, X } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 interface RmConfigModalProps {
   open: boolean;
@@ -24,6 +25,8 @@ export function RmConfigModal({
   onClearRms,
   onAddCustomRm,
 }: RmConfigModalProps) {
+  const { lang } = useLanguage();
+  const isZh = lang === "zh";
   const [customRm, setCustomRm] = useState("");
 
   if (!open) return null;
@@ -47,10 +50,14 @@ export function RmConfigModal({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                Confirme seus RMs, {userName}
+                {isZh
+                  ? `确认您的负责RM，${userName}`
+                  : `Confirme seus RMs, ${userName}`}
               </h2>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Selecione um ou mais Gerentes (RMs) que você atende hoje. Se já estiver certo, basta confirmar.
+                {isZh
+                  ? "请选择您今天负责的一位或多位区域经理 (RM)。如已正确，点击确认即可。"
+                  : "Selecione um ou mais Gerentes (RMs) que você atende hoje. Se já estiver certo, basta confirmar."}
               </p>
             </div>
           </div>
@@ -69,8 +76,12 @@ export function RmConfigModal({
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
               {selectedRms.length === 0
-                ? "Visualizando: Todos os RMs"
-                : `${selectedRms.length} RM(s) selecionado(s)`}
+                ? isZh
+                  ? "当前查看：全部 RM"
+                  : "Visualizando: Todos os RMs"
+                : isZh
+                  ? `已选择 ${selectedRms.length} 位 RM`
+                  : `${selectedRms.length} RM(s) selecionado(s)`}
             </span>
             {selectedRms.length > 0 && (
               <button
@@ -78,7 +89,7 @@ export function RmConfigModal({
                 onClick={onClearRms}
                 className="text-xs font-bold text-[#E60012] hover:underline"
               >
-                Selecionar Todos
+                {isZh ? "查看全部" : "Selecionar Todos"}
               </button>
             )}
           </div>
@@ -110,7 +121,11 @@ export function RmConfigModal({
               type="text"
               value={customRm}
               onChange={(e) => setCustomRm(e.target.value)}
-              placeholder="Adicionar outro RM (ex.: Bruno, Lucas...)"
+              placeholder={
+                isZh
+                  ? "手动添加其他 RM（如：Bruno、Lucas...）"
+                  : "Adicionar outro RM (ex.: Bruno, Lucas...)"
+              }
               className="flex-1 h-10 rounded-full bg-neutral-100 dark:bg-[#1B1B23] border border-black/[0.06] dark:border-white/[0.08] px-4 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
             />
             <button
@@ -118,7 +133,7 @@ export function RmConfigModal({
               className="pill-btn h-10 px-4 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-bold shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
-              Adicionar
+              {isZh ? "添加" : "Adicionar"}
             </button>
           </form>
         </div>
@@ -130,7 +145,7 @@ export function RmConfigModal({
             onClick={onClose}
             className="pill-btn h-10 px-5 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-bold shadow-crimson-glow"
           >
-            Confirmar e Continuar
+            {isZh ? "确认并继续" : "Confirmar e Continuar"}
           </button>
         </div>
       </div>

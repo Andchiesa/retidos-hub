@@ -26,11 +26,13 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from "@/lib/auth";
+import { useLanguage } from "@/lib/i18n";
 
 type AuthMode = "login" | "signup" | "reset";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { lang } = useLanguage();
   const [mode, setMode] = useState<AuthMode>("login");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -387,14 +389,16 @@ export default function LoginPage() {
           <div className="relative z-10 pl-3 pr-6 my-auto py-5 max-w-[60%]">
             <div className="border-l-2 border-[#E60012] pl-3 transition-all">
               <p className="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#E60012]">
-                {activeTip.tag}
+                {lang === "zh" && activeTip.tagZh ? activeTip.tagZh : activeTip.tag}
               </p>
               <p className="text-xs sm:text-sm font-extrabold text-neutral-900 dark:text-white mt-1.5 leading-snug">
-                {activeTip.title}
+                {lang === "zh" && activeTip.titleZh ? activeTip.titleZh : activeTip.title}
               </p>
             </div>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-3 leading-relaxed">
-              {activeTip.description}
+              {lang === "zh" && activeTip.descriptionZh
+                ? activeTip.descriptionZh
+                : activeTip.description}
             </p>
 
             {/* Interactive Segmented Progress + Controls */}
