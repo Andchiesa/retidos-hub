@@ -162,17 +162,23 @@ export default function LoginPage() {
               <div className="flex items-center justify-between mb-6">
                 <h1 className="text-3xl font-bold tracking-tight text-neutral-900 dark:text-white">
                   {mode === "login"
-                    ? "Entrar"
+                    ? lang === "zh"
+                      ? "登录"
+                      : "Entrar"
                     : mode === "signup"
-                      ? "Criar conta"
-                      : "Redefinir senha"}
+                      ? lang === "zh"
+                        ? "创建账号"
+                        : "Criar conta"
+                      : lang === "zh"
+                        ? "重置密码"
+                        : "Redefinir senha"}
                 </h1>
                 <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500 dark:text-neutral-400">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E60012] opacity-60" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E60012]" />
                   </span>
-                  <span>Acesso Interno</span>
+                  <span>{lang === "zh" ? "内部访问" : "Acesso Interno"}</span>
                 </div>
               </div>
 
@@ -202,7 +208,7 @@ export default function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="E-mail corporativo"
+                    placeholder={lang === "zh" ? "企业邮箱" : "E-mail corporativo"}
                     autoComplete="email"
                     className="w-full h-12 rounded-full bg-white/85 dark:bg-[#1B1B22]/90 border border-black/[0.06] dark:border-white/[0.08] pl-12 pr-4 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#E60012]/40 transition"
                   />
@@ -220,8 +226,12 @@ export default function LoginPage() {
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={
                         mode === "signup"
-                          ? "Crie uma senha (mín. 6 caracteres)"
-                          : "Senha"
+                          ? lang === "zh"
+                            ? "设置密码（至少6位）"
+                            : "Crie uma senha (mín. 6 caracteres)"
+                          : lang === "zh"
+                            ? "密码"
+                            : "Senha"
                       }
                       autoComplete={
                         mode === "signup" ? "new-password" : "current-password"
@@ -249,7 +259,7 @@ export default function LoginPage() {
                       onClick={() => switchMode("reset")}
                       className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 hover:text-[#E60012] transition"
                     >
-                      Esqueci minha senha
+                      {lang === "zh" ? "忘记密码" : "Esqueci minha senha"}
                     </button>
                   </div>
                 )}
@@ -281,12 +291,20 @@ export default function LoginPage() {
                   >
                     <span className="pill-btn h-11 px-5 bg-[#E60012] group-hover:bg-[#C80010] text-white text-xs font-semibold shadow-crimson-glow">
                       {loading
-                        ? "Aguarde..."
+                        ? lang === "zh"
+                          ? "请稍候..."
+                          : "Aguarde..."
                         : mode === "login"
-                          ? "Acessar"
+                          ? lang === "zh"
+                            ? "进入系统"
+                            : "Acessar"
                           : mode === "signup"
-                            ? "Cadastrar"
-                            : "Enviar link"}
+                            ? lang === "zh"
+                              ? "立即注册"
+                              : "Cadastrar"
+                            : lang === "zh"
+                              ? "发送链接"
+                              : "Enviar link"}
                     </span>
                     <span className="flex h-11 w-11 -ml-2 items-center justify-center rounded-full bg-[#111217] dark:bg-white text-white dark:text-[#111217] shadow-md group-hover:translate-x-0.5 transition-transform">
                       <ArrowRight className="h-4 w-4" />
@@ -299,24 +317,24 @@ export default function LoginPage() {
             <div className="mt-6 pt-4 border-t border-black/[0.06] dark:border-white/[0.07] flex items-center justify-center gap-2 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
               {mode === "login" ? (
                 <>
-                  <span>Primeiro acesso?</span>
+                  <span>{lang === "zh" ? "首次使用？" : "Primeiro acesso?"}</span>
                   <button
                     type="button"
                     onClick={() => switchMode("signup")}
                     className="font-bold text-[#E60012] hover:underline"
                   >
-                    Criar conta corporativa
+                    {lang === "zh" ? "创建企业账号" : "Criar conta corporativa"}
                   </button>
                 </>
               ) : (
                 <>
-                  <span>Já possui acesso?</span>
+                  <span>{lang === "zh" ? "已有账号？" : "Já possui acesso?"}</span>
                   <button
                     type="button"
                     onClick={() => switchMode("login")}
                     className="font-bold text-[#E60012] hover:underline"
                   >
-                    Voltar ao login
+                    {lang === "zh" ? "返回登录" : "Voltar ao login"}
                   </button>
                 </>
               )}

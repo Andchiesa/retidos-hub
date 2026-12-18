@@ -102,7 +102,7 @@ const CHART_COLORS = [
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -606,12 +606,13 @@ export default function DashboardPage() {
 
   // Impacto por Aging (1 dia, 2 dias, 3-4 dias, 5-7 dias, 8+ dias)
   const agingBuckets = useMemo(() => {
+    const isZh = lang === "zh";
     const defs = [
-      { id: "1d", label: "1 dia", qtd: 0, valor: 0 },
-      { id: "2d", label: "2 dias", qtd: 0, valor: 0 },
-      { id: "3-4d", label: "3 a 4 dias", qtd: 0, valor: 0 },
-      { id: "5-7d", label: "5 a 7 dias", qtd: 0, valor: 0 },
-      { id: "8d+", label: "8+ dias", qtd: 0, valor: 0 },
+      { id: "1d", label: isZh ? "1天" : "1 dia", qtd: 0, valor: 0 },
+      { id: "2d", label: isZh ? "2天" : "2 dias", qtd: 0, valor: 0 },
+      { id: "3-4d", label: isZh ? "3-4天" : "3 a 4 dias", qtd: 0, valor: 0 },
+      { id: "5-7d", label: isZh ? "5-7天" : "5 a 7 dias", qtd: 0, valor: 0 },
+      { id: "8d+", label: isZh ? "8天以上" : "8+ dias", qtd: 0, valor: 0 },
     ];
     if (!filteredRealRecords) return [];
     let hasAging = false;
@@ -636,7 +637,7 @@ export default function DashboardPage() {
       bucket.valor += r.valor;
     }
     return hasAging ? defs.filter((b) => b.qtd > 0) : [];
-  }, [filteredRealRecords]);
+  }, [filteredRealRecords, lang]);
 
   if (checkingAuth || !user) {
     return (
@@ -1415,11 +1416,11 @@ export default function DashboardPage() {
                   <div className="flex items-center justify-center gap-5 mt-2 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-full bg-[#E60012]" />
-                      Retidos (R$ mil)
+                      {lang === "zh" ? "滞留件 (千雷亚尔)" : "Retidos (R$ mil)"}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-full bg-[#FDA4AF]" />
-                      Sem Mov (R$ mil)
+                      {lang === "zh" ? "无动静 (千雷亚尔)" : "Sem Mov (R$ mil)"}
                     </span>
                   </div>
                 </div>
