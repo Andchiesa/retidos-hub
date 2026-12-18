@@ -9,8 +9,21 @@ export interface DailySnapshotRow {
   rm: string;
   base: string;
   tratativa: string;
+  aging_bucket?: string;
   qtd: number;
   valor: number;
+}
+
+export function toAgingBucket(agingRaw: string): string {
+  if (!agingRaw || /^\d{4}-\d{2}-\d{2}$/.test(agingRaw)) return "";
+  const m = agingRaw.match(/\d+/);
+  if (!m) return "";
+  const days = Number(m[0]);
+  if (days <= 1) return "1 dia";
+  if (days === 2) return "2 dias";
+  if (days <= 4) return "3 a 4 dias";
+  if (days <= 7) return "5 a 7 dias";
+  return "8+ dias";
 }
 
 export function inferSnapshotDate(fileName: string): string {
@@ -46,7 +59,7 @@ export async function saveDailySnapshot(
     return { ok: false, snapshotDate, savedRows: 0 };
   }
 
-  // Aggregate records into compact daily summary rows
+  // Aggregate records into compact daily summary rows (including aging_bucket)
   const agg = new Map<
     string,
     {
@@ -58,13 +71,15 @@ export async function saveDailySnapshot(
       rm: string;
       base: string;
       tratativa: string;
+      aging_bucket: string;
       qtd: number;
       valor: number;
     }
   >();
 
   for (const r of workbook.records) {
-    const key = `${r.sheet}|${r.direcionado}|${r.rm}|${r.base}|${r.tratativa}`;
+    const agingBucket = toAgingBucket(r.aging);
+    const key = `${r.sheet}|${r.direcionado}|${r.rm}|${r.base}|${r.tratativa}|${agingBucket}`;
     const existing = agg.get(key);
     const incQtd = r.count ?? 1;
     if (existing) {
@@ -80,6 +95,7 @@ export async function saveDailySnapshot(
         rm: r.rm || "",
         base: r.base || "Sem Base",
         tratativa: r.tratativa || "Sem Tratativa",
+        aging_bucket: agingBucket,
         qtd: incQtd,
         valor: Number(r.valor.toFixed(2)),
       });
@@ -95,12 +111,20 @@ export async function saveDailySnapshot(
     .eq("user_id", userId)
     .eq("snapshot_date", snapshotDate);
 
-  // Insert in chunks of 400
+  // Insert in chunks of 400 (with graceful fallback if aging_bucket migration not yet applied)
   for (let i = 0; i < rows.length; i += 400) {
     const chunk = rows.slice(i, i + 400);
     const { error } = await supabase.from("daily_snapshots").insert(chunk);
     if (error) {
-      return { ok: false, snapshotDate, savedRows: 0, error: error.message };
+      if (error.message.includes("aging_bucket")) {
+        const legacyChunk = chunk.map(({ aging_bucket: _ab, ...rest }) => rest);
+        const retry = await supabase.from("daily_snapshots").insert(legacyChunk);
+        if (retry.error) {
+          return { ok: false, snapshotDate, savedRows: 0, error: retry.error.message };
+        }
+      } else {
+        return { ok: false, snapshotDate, savedRows: 0, error: error.message };
+      }
     }
   }
 
@@ -131,9 +155,7 @@ export async function loadLatestSnapshot(): Promise<{
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase
       .from("daily_snapshots")
-      .select(
-        "snapshot_date, file_name, sheet_kind, unit_type, rm, base, tratativa, qtd, valor"
-      )
+      .select("*")
       .eq("snapshot_date", latestRow.snapshot_date)
       .range(from, from + pageSize - 1);
 
@@ -156,7 +178,7 @@ export async function loadLatestSnapshot(): Promise<{
     return {
       sheet,
       remessa: `SNAP-${idx + 1}`,
-      aging: "",
+      aging: row.aging_bucket || "",
       base: row.base,
       origem: "",
       tratativa: row.tratativa,
@@ -227,9 +249,7 @@ export async function loadSnapshotByRange(
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase
       .from("daily_snapshots")
-      .select(
-        "snapshot_date, file_name, sheet_kind, unit_type, rm, base, tratativa, qtd, valor"
-      )
+      .select("*")
       .gte("snapshot_date", startDate)
       .lte("snapshot_date", endDate)
       .range(from, from + pageSize - 1);
@@ -253,7 +273,7 @@ export async function loadSnapshotByRange(
     return {
       sheet,
       remessa: `SNAP-${idx + 1}`,
-      aging: row.snapshot_date,
+      aging: row.aging_bucket || row.snapshot_date,
       base: row.base,
       origem: "",
       tratativa: row.tratativa,
