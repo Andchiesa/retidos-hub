@@ -47,7 +47,7 @@ export function JmsCrossRefModal({
 }: JmsCrossRefModalProps) {
   const jmsInputRef = useRef<HTMLInputElement>(null);
   const [jmsMap, setJmsMap] = useState<Map<string, JmsRecord> | null>(null);
-  const [jmsFileName, setJmsFileName] = useState<string>("");
+  const [jmsFileNames, setJmsFileNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<CrossRefStatus | "TODOS">(
     initialFilter
@@ -102,20 +102,34 @@ export function JmsCrossRefModal({
   if (!open) return null;
 
   const handleUploadJms = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
     setLoading(true);
     try {
-      const parsed = await parseJmsFile(file);
-      if (parsed.size === 0) {
+      const merged = new Map<string, JmsRecord>(jmsMap ?? []);
+      const addedNames: string[] = [];
+      let totalParsed = 0;
+
+      for (const file of files) {
+        const parsed = await parseJmsFile(file);
+        if (parsed.size > 0) {
+          totalParsed += parsed.size;
+          addedNames.push(file.name);
+          for (const [k, v] of parsed.entries()) {
+            merged.set(k, v);
+          }
+        }
+      }
+
+      if (totalParsed === 0) {
         onNotify(
-          "Não encontramos a coluna de Remessa/Waybill no arquivo JMS enviado."
+          "Não encontramos a coluna de Remessa/Waybill no(s) arquivo(s) JMS enviado(s)."
         );
       } else {
-        setJmsMap(parsed);
-        setJmsFileName(file.name);
+        setJmsMap(merged);
+        setJmsFileNames((prev) => Array.from(new Set([...prev, ...addedNames])));
         onNotify(
-          `JMS carregado: ${parsed.size.toLocaleString("pt-BR")} remessas cruzadas!`
+          `${addedNames.length} lote(s) JMS adicionado(s) — total acumulado: ${merged.size.toLocaleString("pt-BR")} IDs únicos!`
         );
       }
     } catch {
@@ -124,6 +138,12 @@ export function JmsCrossRefModal({
       setLoading(false);
       if (jmsInputRef.current) jmsInputRef.current.value = "";
     }
+  };
+
+  const handleClearJms = () => {
+    setJmsMap(null);
+    setJmsFileNames([]);
+    onNotify("Lotes JMS limpos.");
   };
 
   const handleCopyBaseCollection = (base: string) => {
@@ -176,6 +196,7 @@ export function JmsCrossRefModal({
         ref={jmsInputRef}
         type="file"
         accept=".xlsx,.xls,.csv"
+        multiple
         onChange={handleUploadJms}
         className="hidden"
       />
@@ -217,9 +238,11 @@ export function JmsCrossRefModal({
               </span>
               <div>
                 <p className="text-sm font-bold">
-                  {jmsFileName
-                    ? `Arquivo JMS ativo: ${jmsFileName}`
-                    : "Carregar arquivo exportado do JMS"}
+                  {jmsFileNames.length === 1
+                    ? `Arquivo JMS ativo: ${jmsFileNames[0]}`
+                    : jmsFileNames.length > 1
+                      ? `${jmsFileNames.length} lotes JMS acumulados`
+                      : "Carregar arquivo(s) exportado(s) do JMS"}
                 </p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {summary && jmsMap
@@ -237,18 +260,29 @@ export function JmsCrossRefModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => jmsInputRef.current?.click()}
-              className="pill-btn h-10 px-5 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-semibold shadow-crimson-glow disabled:opacity-60"
-            >
-              {loading
-                ? "Cruzando dados..."
-                : jmsFileName
-                  ? "Trocar Arquivo JMS"
-                  : "Selecionar Arquivo JMS"}
-            </button>
+            <div className="flex items-center gap-2">
+              {jmsFileNames.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearJms}
+                  className="pill-btn h-10 px-4 bg-white dark:bg-[#1A1A24] border border-black/10 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:border-[#E60012] hover:text-[#E60012] text-xs font-semibold"
+                >
+                  Limpar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => jmsInputRef.current?.click()}
+                className="pill-btn h-10 px-5 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-semibold shadow-crimson-glow disabled:opacity-60"
+              >
+                {loading
+                  ? "Cruzando dados..."
+                  : jmsFileNames.length > 0
+                    ? "+ Adicionar Lote JMS"
+                    : "Selecionar Arquivo(s) JMS"}
+              </button>
+            </div>
           </div>
 
           {!hasRealWaybills && (
