@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   FileSpreadsheet,
   GitCompare,
+  Pencil,
   Search,
   X,
 } from "lucide-react";
@@ -16,7 +19,10 @@ import { ShipmentRecord } from "@/lib/excel-parser";
 import { CrossRefSummary } from "@/lib/jms-matcher";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL } from "@/data/mock-dashboard";
-import { getBaseDirectoryInfo } from "@/data/feishu-directory";
+import {
+  getBaseDirectoryInfo,
+  getSupervisorMention,
+} from "@/data/feishu-directory";
 import {
   buildCollectionMessage,
   COLLECTION_TEMPLATES,
@@ -40,16 +46,53 @@ interface BaseGroup {
   base: string;
   mention: string | null;
   supervisor: string;
+  supervisorMention: string | null;
   qtd: number;
   valor: number;
+  maxDays: number;
   defaultTemplateId: string;
   items: Array<{
     remessa: string;
     aging: string;
+    days: number;
     tratativa: string;
     valor: number;
     reason?: string;
   }>;
+}
+
+function parseAgingDays(aging?: string): number {
+  if (!aging || /^\d{4}-\d{2}-\d{2}$/.test(aging)) return 0;
+  const m = aging.match(/\d+/);
+  return m ? Number(m[0]) : 0;
+}
+
+function getCriticalityStyle(days: number): {
+  label: string;
+  badgeClass: string;
+} {
+  if (days >= 8) {
+    return {
+      label: `Crítico (${days}d+)`,
+      badgeClass: "bg-[#E60012] text-white",
+    };
+  }
+  if (days >= 4) {
+    return {
+      label: `Alta (${days}d)`,
+      badgeClass: "bg-orange-500 text-white",
+    };
+  }
+  if (days >= 2) {
+    return {
+      label: `Atenção (${days}d)`,
+      badgeClass: "bg-amber-400 text-neutral-950",
+    };
+  }
+  return {
+    label: days === 1 ? "1 dia" : "D0",
+    badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  };
 }
 
 export function CobrancasModal({
@@ -65,15 +108,75 @@ export function CobrancasModal({
   const isZh = lang === "zh";
 
   const [focus, setFocus] = useState<FocusMode>("foco");
+  const [minDays, setMinDays] = useState<number>(0);
   const [search, setSearch] = useState("");
   const [templateOverrides, setTemplateOverrides] = useState<
     Record<string, string>
   >({});
+  const [customMessages, setCustomMessages] = useState<Record<string, string>>(
+    {}
+  );
   const [expandedBase, setExpandedBase] = useState<string | null>(null);
   const [doneBases, setDoneBases] = useState<Record<string, boolean>>({});
 
   const baseGroups = useMemo<BaseGroup[]>(() => {
     const map = new Map<string, BaseGroup>();
+
+    const addEntry = (entry: {
+      base: string;
+      supervisor: string;
+      remessa: string;
+      aging: string;
+      tratativa: string;
+      valor: number;
+      count: number;
+      defaultTpl: string;
+      reason?: string;
+    }) => {
+      const days = parseAgingDays(entry.aging);
+      if (minDays > 0 && days < minDays) return;
+
+      const b = entry.base || "Sem Base";
+      const dir = getBaseDirectoryInfo(b);
+      const supName = dir?.supervisor || entry.supervisor || "";
+      const supMention = getSupervisorMention(supName);
+      const existing = map.get(b);
+
+      if (existing) {
+        existing.qtd += entry.count;
+        existing.valor += entry.valor;
+        if (days > existing.maxDays) existing.maxDays = days;
+        existing.items.push({
+          remessa: entry.remessa,
+          aging: entry.aging,
+          days,
+          tratativa: entry.tratativa,
+          valor: entry.valor,
+          reason: entry.reason,
+        });
+      } else {
+        map.set(b, {
+          base: b,
+          mention: dir?.mention || null,
+          supervisor: supName,
+          supervisorMention: supMention,
+          qtd: entry.count,
+          valor: entry.valor,
+          maxDays: days,
+          defaultTemplateId: entry.defaultTpl,
+          items: [
+            {
+              remessa: entry.remessa,
+              aging: entry.aging,
+              days,
+              tratativa: entry.tratativa,
+              valor: entry.valor,
+              reason: entry.reason,
+            },
+          ],
+        });
+      }
+    };
 
     if (jmsSummary) {
       for (const item of jmsSummary.items) {
@@ -93,45 +196,21 @@ export function CobrancasModal({
           if (item.status !== "COBRAR" && item.status !== "DEVOLUCAO") continue;
         }
 
-        const b = item.shipment.base || "Sem Base";
-        const dir = getBaseDirectoryInfo(b);
-        const existing = map.get(b);
-        const defaultTpl =
-          item.recommendedTemplateId ||
-          matchTemplateForTratativa(item.shipment.tratativa).id;
-
-        if (existing) {
-          existing.qtd += item.shipment.count ?? 1;
-          existing.valor += item.shipment.valor;
-          existing.items.push({
-            remessa: item.shipment.remessa,
-            aging: item.shipment.aging,
-            tratativa: item.shipment.tratativa,
-            valor: item.shipment.valor,
-            reason: item.reason,
-          });
-        } else {
-          map.set(b, {
-            base: b,
-            mention: dir?.mention || null,
-            supervisor: dir?.supervisor || item.shipment.supervisor || "",
-            qtd: item.shipment.count ?? 1,
-            valor: item.shipment.valor,
-            defaultTemplateId: defaultTpl,
-            items: [
-              {
-                remessa: item.shipment.remessa,
-                aging: item.shipment.aging,
-                tratativa: item.shipment.tratativa,
-                valor: item.shipment.valor,
-                reason: item.reason,
-              },
-            ],
-          });
-        }
+        addEntry({
+          base: item.shipment.base,
+          supervisor: item.shipment.supervisor,
+          remessa: item.shipment.remessa,
+          aging: item.shipment.aging,
+          tratativa: item.shipment.tratativa,
+          valor: item.shipment.valor,
+          count: item.shipment.count ?? 1,
+          defaultTpl:
+            item.recommendedTemplateId ||
+            matchTemplateForTratativa(item.shipment.tratativa).id,
+          reason: item.reason,
+        });
       }
     } else {
-      // Direct from day's spreadsheet before JMS upload
       for (const r of shipments) {
         if (focus === "devolucao") {
           if (!r.tratativa.toLowerCase().includes("solicitar devolu")) continue;
@@ -145,38 +224,16 @@ export function CobrancasModal({
           }
         }
 
-        const b = r.base || "Sem Base";
-        const dir = getBaseDirectoryInfo(b);
-        const existing = map.get(b);
-        const defaultTpl = matchTemplateForTratativa(r.tratativa).id;
-
-        if (existing) {
-          existing.qtd += r.count ?? 1;
-          existing.valor += r.valor;
-          existing.items.push({
-            remessa: r.remessa,
-            aging: r.aging,
-            tratativa: r.tratativa,
-            valor: r.valor,
-          });
-        } else {
-          map.set(b, {
-            base: b,
-            mention: dir?.mention || null,
-            supervisor: dir?.supervisor || r.supervisor || "",
-            qtd: r.count ?? 1,
-            valor: r.valor,
-            defaultTemplateId: defaultTpl,
-            items: [
-              {
-                remessa: r.remessa,
-                aging: r.aging,
-                tratativa: r.tratativa,
-                valor: r.valor,
-              },
-            ],
-          });
-        }
+        addEntry({
+          base: r.base,
+          supervisor: r.supervisor,
+          remessa: r.remessa,
+          aging: r.aging,
+          tratativa: r.tratativa,
+          valor: r.valor,
+          count: r.count ?? 1,
+          defaultTpl: matchTemplateForTratativa(r.tratativa).id,
+        });
       }
     }
 
@@ -187,15 +244,61 @@ export function CobrancasModal({
         return (
           g.base.toLowerCase().includes(q) ||
           (g.mention || "").toLowerCase().includes(q) ||
+          (g.supervisorMention || "").toLowerCase().includes(q) ||
           g.supervisor.toLowerCase().includes(q)
         );
       })
       .sort((a, b) => b.valor - a.valor);
-  }, [jmsSummary, shipments, focus, search]);
+  }, [jmsSummary, shipments, focus, minDays, search]);
 
   if (!open) return null;
 
-  const getMessageForGroup = (g: BaseGroup) => {
+  // All real individual IDs sorted by criticality (days desc, then valor desc) for JMS lookup
+  const allFilteredRealIds = baseGroups
+    .flatMap((g) => g.items)
+    .filter((i) => i.remessa && !i.remessa.startsWith("SNAP-"))
+    .sort((a, b) => b.days - a.days || b.valor - a.valor);
+
+  const handleCopy1000Ids = async () => {
+    const batch = allFilteredRealIds.slice(0, 1000).map((i) => i.remessa);
+    if (batch.length === 0) {
+      onNotify(
+        "Inclua a planilha do dia (.xlsx) para copiar os IDs individuais para o JMS."
+      );
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(batch.join("\n"));
+      onNotify(
+        `${batch.length.toLocaleString("pt-BR")} IDs mais críticos copiados! Cole direto na consulta do JMS.`
+      );
+    } catch {
+      onNotify("Não foi possível copiar os IDs automaticamente.");
+    }
+  };
+
+  const handleDownload2000Xlsx = () => {
+    const batch = allFilteredRealIds.slice(0, 2000);
+    if (batch.length === 0) {
+      onNotify(
+        "Inclua a planilha do dia (.xlsx) para gerar o lote de até 2.000 IDs para o JMS."
+      );
+      return;
+    }
+    const wsData = [
+      ["Número de pedido JMS"],
+      ...batch.map((i) => [i.remessa]),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Consulta_JMS");
+    XLSX.writeFile(wb, `Lote_JMS_${batch.length}_IDs.xlsx`);
+    onNotify(
+      `Planilha com ${batch.length.toLocaleString("pt-BR")} IDs gerada para subir no JMS!`
+    );
+  };
+
+  const getDefaultMessageForGroup = (g: BaseGroup) => {
     const tplId = templateOverrides[g.base] || g.defaultTemplateId;
     const template =
       COLLECTION_TEMPLATES.find((t) => t.id === tplId) ||
@@ -203,11 +306,13 @@ export function CobrancasModal({
     const msg = buildCollectionMessage({
       base: g.base,
       mention: g.mention,
+      supervisorMention: g.supervisorMention,
       template,
       remessas: g.items.slice(0, 30).map((i) => ({
         remessa: i.remessa,
         aging: i.aging,
         tratativa: i.tratativa,
+        valor: i.valor,
         valorFormatted: formatBRL(i.valor),
       })),
     });
@@ -216,8 +321,11 @@ export function CobrancasModal({
       : msg;
   };
 
+  const getActiveMessageForGroup = (g: BaseGroup) =>
+    customMessages[g.base] ?? getDefaultMessageForGroup(g);
+
   const handleCopyAndLog = async (g: BaseGroup) => {
-    const text = getMessageForGroup(g);
+    const text = getActiveMessageForGroup(g);
     const tplId = templateOverrides[g.base] || g.defaultTemplateId;
     try {
       await navigator.clipboard.writeText(text);
@@ -230,7 +338,6 @@ export function CobrancasModal({
       `Cobrança (${g.qtd === 1 ? "singular" : "plural"}) da base ${g.base} copiada!`
     );
 
-    // Log collection to Supabase collection_logs (non-blocking)
     const supabase = createClient();
     if (supabase && process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
       supabase
@@ -238,7 +345,7 @@ export function CobrancasModal({
         .insert({
           user_id: user.id,
           base: g.base,
-          mention: g.mention,
+          mention: [g.mention, g.supervisorMention].filter(Boolean).join(" "),
           template_id: tplId,
           remessas_count: Math.max(1, g.qtd),
           total_valor: Number(g.valor.toFixed(2)),
@@ -270,13 +377,31 @@ export function CobrancasModal({
                     ? `已关联 JMS 核对结果 • ${totalDone}/${totalBases} 个网点已催办`
                     : `Cruzado com JMS • ${totalDone}/${totalBases} bases cobradas nesta sessão`
                   : isZh
-                    ? "基于当日表格 • 可点击右侧关联 JMS 精准筛选"
-                    : "Baseado na planilha do dia • Clique ao lado para cruzar com o JMS"}
+                    ? "基于当日表格 • 支持导出1000/2000单号至JMS查询"
+                    : "Baseado na planilha do dia • Exporte até 1.000/2.000 IDs para consultar no JMS"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopy1000Ids}
+              title="Copiar até 1.000 IDs mais críticos para colar no JMS"
+              className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copiar 1.000 IDs
+            </button>
+            <button
+              type="button"
+              onClick={handleDownload2000Xlsx}
+              title="Baixar planilha .xlsx com até 2.000 IDs para importar no JMS"
+              className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Lote 2.000 (.xlsx)
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -304,37 +429,65 @@ export function CobrancasModal({
           </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 bg-neutral-50/80 dark:bg-[#16161E] border-b border-black/[0.05] dark:border-white/[0.06]">
-          <div className="inline-flex rounded-full bg-white dark:bg-[#1E1E28] p-1 border border-black/[0.06] dark:border-white/[0.08]">
-            {(
-              [
-                {
-                  id: "foco",
-                  label: isZh
-                    ? "重点（滞留网点 + 未核销）"
-                    : "Foco (Em Base + Sem Prestação)",
-                },
-                {
-                  id: "devolucao",
-                  label: isZh ? "申请退件" : "Solicitar Devolução",
-                },
-                { id: "todas", label: isZh ? "全部" : "Todas" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFocus(tab.id)}
-                className={`pill-btn px-3 py-1 text-xs font-semibold ${
-                  focus === tab.id
-                    ? "bg-[#E60012] text-white"
-                    : "text-neutral-500 dark:text-neutral-400"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        {/* Filter Bar: Focus + Aging Criticality + Search */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-6 py-3 bg-neutral-50/80 dark:bg-[#16161E] border-b border-black/[0.05] dark:border-white/[0.06]">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full bg-white dark:bg-[#1E1E28] p-1 border border-black/[0.06] dark:border-white/[0.08]">
+              {(
+                [
+                  {
+                    id: "foco",
+                    label: isZh
+                      ? "重点（滞留网点 + 未核销）"
+                      : "Foco (Em Base + Sem Prestação)",
+                  },
+                  {
+                    id: "devolucao",
+                    label: isZh ? "申请退件" : "Solicitar Devolução",
+                  },
+                  { id: "todas", label: isZh ? "全部" : "Todas" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFocus(tab.id)}
+                  className={`pill-btn px-3 py-1 text-xs font-semibold ${
+                    focus === tab.id
+                      ? "bg-[#E60012] text-white"
+                      : "text-neutral-500 dark:text-neutral-400"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Aging Criticality Filter */}
+            <div className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#1E1E28] px-2 py-1 border border-black/[0.06] dark:border-white/[0.08]">
+              <span className="text-[10px] font-mono uppercase text-neutral-400 pl-1">
+                Dias:
+              </span>
+              {[
+                { val: 0, label: "Todos" },
+                { val: 2, label: ">1d" },
+                { val: 4, label: "≥4d" },
+                { val: 8, label: "≥8d" },
+              ].map((opt) => (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => setMinDays(opt.val)}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                    minDays === opt.val
+                      ? "bg-[#111217] dark:bg-white text-white dark:text-[#111217]"
+                      : "text-neutral-500 dark:text-neutral-400 hover:text-[#E60012]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="relative flex items-center">
@@ -343,8 +496,10 @@ export function CobrancasModal({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={isZh ? "搜索网点或负责人..." : "Filtrar base ou @menção..."}
-              className="h-8 w-52 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 pl-8 pr-3 text-xs focus:outline-none focus:ring-1 focus:ring-[#E60012]"
+              placeholder={
+                isZh ? "搜索网点或负责人..." : "Filtrar base ou @menção..."
+              }
+              className="h-8 w-48 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 pl-8 pr-3 text-xs focus:outline-none focus:ring-1 focus:ring-[#E60012]"
             />
           </div>
         </div>
@@ -363,6 +518,8 @@ export function CobrancasModal({
               const isExpanded = expandedBase === g.base;
               const selectedTpl =
                 templateOverrides[g.base] || g.defaultTemplateId;
+              const crit = getCriticalityStyle(g.maxDays);
+              const topValItem = [...g.items].sort((a, b) => b.valor - a.valor)[0];
 
               return (
                 <div
@@ -377,6 +534,11 @@ export function CobrancasModal({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-extrabold">{g.base}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${crit.badgeClass}`}
+                        >
+                          {crit.label}
+                        </span>
                         <span className="rounded-full bg-[#FFF0F1] dark:bg-[#E60012]/20 text-[#E60012] px-2.5 py-0.5 text-[11px] font-mono font-bold">
                           {g.qtd.toLocaleString("pt-BR")}{" "}
                           {g.qtd === 1 ? "pacote" : "pacotes"} •{" "}
@@ -390,22 +552,37 @@ export function CobrancasModal({
                         )}
                       </div>
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 truncate">
-                        {g.mention
-                          ? g.mention
-                          : "⚠️ Marcação pendente na planilha Retornos e Marcações"}
+                        {[g.mention, g.supervisorMention]
+                          .filter(Boolean)
+                          .join(" ") ||
+                          "⚠️ Marcação pendente na planilha Retornos e Marcações"}
                       </p>
+                      {topValItem && !topValItem.remessa.startsWith("SNAP-") && (
+                        <p className="text-[10px] font-mono text-neutral-400 mt-0.5 truncate">
+                          Maior valor: {topValItem.remessa}
+                          {topValItem.aging ? ` (${topValItem.aging})` : ""} •{" "}
+                          {formatBRL(topValItem.valor)}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={selectedTpl}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextTpl = e.target.value;
                           setTemplateOverrides((prev) => ({
                             ...prev,
-                            [g.base]: e.target.value,
-                          }))
-                        }
-                        className="h-9 max-w-[210px] rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-[11px] font-semibold focus:outline-none"
+                            [g.base]: nextTpl,
+                          }));
+                          // Clear manual edit when switching template
+                          setCustomMessages((prev) => {
+                            const copy = { ...prev };
+                            delete copy[g.base];
+                            return copy;
+                          });
+                        }}
+                        className="h-9 max-w-[200px] rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-[11px] font-semibold focus:outline-none"
                       >
                         {COLLECTION_TEMPLATES.map((tpl) => (
                           <option key={tpl.id} value={tpl.id}>
@@ -421,12 +598,13 @@ export function CobrancasModal({
                         }
                         className="pill-btn h-9 px-3 bg-white dark:bg-[#23232E] border border-black/[0.08] dark:border-white/10 text-xs font-semibold"
                       >
+                        <Pencil className="h-3 w-3" />
                         {isExpanded ? (
                           <ChevronUp className="h-3.5 w-3.5" />
                         ) : (
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
-                        Ver
+                        Editar
                       </button>
 
                       <button
@@ -449,9 +627,19 @@ export function CobrancasModal({
                   </div>
 
                   {isExpanded && (
-                    <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-white dark:bg-[#121218] border border-black/[0.06] dark:border-white/[0.08] p-3.5 text-[11px] font-sans text-neutral-700 dark:text-neutral-200 leading-relaxed max-h-56 overflow-y-auto">
-                      {getMessageForGroup(g)}
-                    </pre>
+                    <div className="mt-3 space-y-1.5">
+                      <textarea
+                        rows={8}
+                        value={getActiveMessageForGroup(g)}
+                        onChange={(e) =>
+                          setCustomMessages((prev) => ({
+                            ...prev,
+                            [g.base]: e.target.value,
+                          }))
+                        }
+                        className="w-full rounded-xl bg-white dark:bg-[#121218] border border-[#E60012]/35 p-3.5 text-[11px] font-sans text-neutral-700 dark:text-neutral-200 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+                      />
+                    </div>
                   )}
                 </div>
               );

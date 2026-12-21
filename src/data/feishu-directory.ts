@@ -67,6 +67,23 @@ export const FEISHU_BASE_DIRECTORY: Record<string, BaseDirectoryEntry> = {
   "F ALC-ES": { base: "F ALC-ES", supervisor: "Raysan", uf: "ES", rmGroup: "RJ-ESN", rm: "Sunny", mention: "@RAI PEREIRA DA SILVA" },
 };
 
+export const SUPERVISOR_MENTIONS: Record<string, string> = {
+  "ana carolina": "@ANA CAROLINA DE ALMEIDA GOMES",
+  "débora": "@DEBORA DOS SANTOS PEREIRA",
+  "debora": "@DEBORA DOS SANTOS PEREIRA",
+  "sotelo": "@Bruno Sotelo de Souza Henrique",
+  "bruno sotelo": "@Bruno Sotelo de Souza Henrique",
+  "eduardo": "@Eduardo dos Santos Costa",
+  "vanesa": "@VANESA MATIAS DE CARVALHO",
+  "vanessa": "@VANESA MATIAS DE CARVALHO",
+};
+
+export function getSupervisorMention(supervisor?: string | null): string | null {
+  if (!supervisor) return null;
+  const key = supervisor.trim().toLowerCase();
+  return SUPERVISOR_MENTIONS[key] || null;
+}
+
 export function getBaseDirectoryInfo(baseCode: string): BaseDirectoryEntry | null {
   const key = baseCode.trim().toUpperCase();
   return FEISHU_BASE_DIRECTORY[key] || null;

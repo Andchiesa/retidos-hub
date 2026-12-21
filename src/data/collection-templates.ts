@@ -113,6 +113,15 @@ export const COLLECTION_TEMPLATES: CollectionTemplate[] = [
     plural:
       "Os pedidos não se tratam de mercadoria incompleta, pois em sistema não constam como múltiplos.",
   },
+  {
+    id: "encomenda_lote",
+    label: "Encomenda Inserida em Lote",
+    tratativaKeywords: ["inserida em lote", "em lote"],
+    singular:
+      "O pedido está inserido em lote há vários dias. Qual o motivo de ainda estar parado em base?",
+    plural:
+      "Os pedidos estão inseridos em lote há vários dias. Qual o motivo de ainda estarem parados em base?",
+  },
 ];
 
 export function getTimeGreeting(): string {
@@ -135,21 +144,31 @@ export function matchTemplateForTratativa(
 export function buildCollectionMessage(params: {
   base: string;
   mention?: string | null;
+  supervisorMention?: string | null;
   template: CollectionTemplate;
   remessas: Array<{
     remessa: string;
     aging?: string;
     tratativa?: string;
+    valor?: number;
     valorFormatted?: string;
   }>;
 }): string {
-  const { base, mention, template, remessas } = params;
+  const { base, mention, supervisorMention, template, remessas } = params;
   const count = remessas.length;
   const body = count === 1 ? template.singular : template.plural;
   const greeting = getTimeGreeting();
-  const mentionLine = mention ? `${mention}\n` : "";
 
-  const itemsText = remessas
+  const mentionParts = Array.from(
+    new Set([mention, supervisorMention].filter(Boolean))
+  );
+  const mentionLine = mentionParts.length > 0 ? `${mentionParts.join(" ")}\n` : "";
+
+  const sortedByValue = [...remessas].sort(
+    (a, b) => (b.valor ?? 0) - (a.valor ?? 0)
+  );
+
+  const itemsText = sortedByValue
     .map((r) => {
       const parts = [r.remessa];
       if (r.aging) parts.push(r.aging);
@@ -159,7 +178,18 @@ export function buildCollectionMessage(params: {
     })
     .join("\n");
 
+  const highValueTop = sortedByValue.filter((r) => (r.valor ?? 0) >= 200).slice(0, 5);
+  const highValueBlock =
+    highValueTop.length > 0
+      ? `\n\n⚠️ Maiores valores agregados (${base}):\n${highValueTop
+          .map(
+            (r) =>
+              `• ${r.remessa}${r.aging ? ` | ${r.aging}` : ""} | ${base} | ${r.valorFormatted || ""}`
+          )
+          .join("\n")}`
+      : "";
+
   return `${greeting}\n${mentionLine}\n${base} (${count} ${
     count === 1 ? "pacote" : "pacotes"
-  })\n\n${body}\n\n${itemsText}`;
+  })\n\n${body}\n\n${itemsText}${highValueBlock}`;
 }
