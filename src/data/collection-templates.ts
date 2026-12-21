@@ -173,23 +173,20 @@ export function buildCollectionMessage(params: {
       const parts = [r.remessa];
       if (r.aging) parts.push(r.aging);
       parts.push(base);
-      if (r.valorFormatted) parts.push(r.valorFormatted);
       return `• ${parts.join(" | ")}`;
     })
     .join("\n");
 
-  const highValueTop = sortedByValue.filter((r) => (r.valor ?? 0) >= 200).slice(0, 5);
-  const highValueBlock =
-    highValueTop.length > 0
-      ? `\n\n⚠️ Maiores valores agregados (${base}):\n${highValueTop
-          .map(
-            (r) =>
-              `• ${r.remessa}${r.aging ? ` | ${r.aging}` : ""} | ${base} | ${r.valorFormatted || ""}`
-          )
-          .join("\n")}`
+  const totalValor = remessas.reduce((acc, r) => acc + (r.valor ?? 0), 0);
+  const totalFormatted =
+    totalValor > 0
+      ? `\n\nTotal: ${totalValor.toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        })}`
       : "";
 
   return `${greeting}\n${mentionLine}\n${base} (${count} ${
     count === 1 ? "pacote" : "pacotes"
-  })\n\n${body}\n\n${itemsText}${highValueBlock}`;
+  })\n\n${body}\n\n${itemsText}${totalFormatted}`;
 }
