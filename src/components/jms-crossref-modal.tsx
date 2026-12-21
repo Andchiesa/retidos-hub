@@ -54,6 +54,15 @@ export function JmsCrossRefModal({
   );
   const [search, setSearch] = useState("");
 
+  const hasRealWaybills = useMemo(
+    () =>
+      shipments.some(
+        (s) =>
+          s.remessa && !s.remessa.startsWith("SNAP-") && /\d{8,}/.test(s.remessa)
+      ),
+    [shipments]
+  );
+
   const summary = useMemo(() => {
     if (!jmsMap) return null;
     return crossReferenceWithJms(shipments, jmsMap);
@@ -213,15 +222,17 @@ export function JmsCrossRefModal({
                     : "Carregar arquivo exportado do JMS"}
                 </p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {summary
+                  {summary && jmsMap
                     ? `${summary.matchedInJms.toLocaleString(
                         "pt-BR"
                       )} de ${summary.total.toLocaleString(
                         "pt-BR"
-                      )} remessas localizadas no JMS`
+                      )} remessas localizadas no JMS • ${jmsMap.size.toLocaleString(
+                        "pt-BR"
+                      )} IDs únicos lidos do arquivo`
                     : `${shipments.length.toLocaleString(
                         "pt-BR"
-                      )} remessas da planilha prontas para cruzamento`}
+                      )} remessas da planilha prontas para cruzamento (não precisa converter coluna A)`}
                 </p>
               </div>
             </div>
@@ -239,6 +250,24 @@ export function JmsCrossRefModal({
                   : "Selecionar Arquivo JMS"}
             </button>
           </div>
+
+          {!hasRealWaybills && (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">
+                  Modo Histórico (resumo sem IDs individuais)
+                </p>
+                <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/80">
+                  O painel está exibindo o resumo salvo no histórico. Para cruzar
+                  os IDs do JMS com as remessas do dia, importe primeiro a
+                  planilha detalhada (<code>Retidos e Sem Mov - Detalhamento XX-XX.xlsx</code>)
+                  usando o botão <strong>Incluir Planilha</strong> no topo do
+                  dashboard e depois suba o arquivo do JMS aqui.
+                </p>
+              </div>
+            </div>
+          )}
 
           {summary && (
             <>

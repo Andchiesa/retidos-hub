@@ -64,7 +64,12 @@ function normStr(val: unknown): string {
 }
 
 function cleanRemessa(val: unknown): string {
-  return normStr(val).replace(/\s+/g, "").toUpperCase();
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return Math.trunc(val).toString();
+  }
+  const s = normStr(val).replace(/\s+/g, "").toUpperCase();
+  if (/^\d+\.0+$/.test(s)) return s.split(".")[0];
+  return s;
 }
 
 function extractDay(timestamp: string): string {
