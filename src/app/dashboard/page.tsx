@@ -41,6 +41,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CobrancasModal } from "@/components/cobrancas-modal";
 import { CrimsonCardWebGL } from "@/components/crimson-card-webgl";
 import { FeedbackModal } from "@/components/feedback-modal";
 import { FeishuReportModal } from "@/components/feishu-report-modal";
@@ -140,6 +141,7 @@ export default function DashboardPage() {
   const [uploading, setUploading] = useState(false);
   const [feishuOpen, setFeishuOpen] = useState(false);
   const [jmsOpen, setJmsOpen] = useState(false);
+  const [cobrancasOpen, setCobrancasOpen] = useState(false);
   const [consultantOpen, setConsultantOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [jmsSummary, setJmsSummary] = useState<CrossRefSummary | null>(null);
@@ -720,6 +722,17 @@ export default function DashboardPage() {
         />
       )}
 
+      {/* Cobranças Workspace Modal */}
+      <CobrancasModal
+        open={cobrancasOpen}
+        onClose={() => setCobrancasOpen(false)}
+        user={user}
+        shipments={filteredRealRecords || workbookData?.records || []}
+        jmsSummary={jmsSummary}
+        onOpenJms={openJmsCrossRef}
+        onNotify={showToast}
+      />
+
       {/* Feedback & Melhorias Modal */}
       <FeedbackModal
         open={feedbackOpen}
@@ -790,12 +803,11 @@ export default function DashboardPage() {
                         openJmsCrossRef();
                         return;
                       }
-                      setActiveNav(item.id);
-                      if (item.id !== "dashboard") {
-                        showToast(
-                          `Módulo "${item.label}" será ativado na Etapa 4.`
-                        );
+                      if (item.id === "cobrancas") {
+                        setCobrancasOpen(true);
+                        return;
                       }
+                      setActiveNav(item.id);
                     }}
                     className={`pill-btn px-3 py-2 text-xs font-semibold whitespace-nowrap ${
                       active
