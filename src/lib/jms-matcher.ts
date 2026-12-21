@@ -411,6 +411,11 @@ export function crossReferenceWithJms(
         bipe.includes("entrada no galpão de pacote não expedido") ||
         bipe.includes("entrada no galpao de pacote nao expedido");
 
+      const isSuspeitaExtravio =
+        bipe.includes("suspeita de extravio") ||
+        bipe.includes("疑似运输途中遗失") ||
+        bipe.includes("疑似仓库内遗失");
+
       if (
         bipe.includes("assinatura de encomenda") ||
         bipe.includes("entregue") ||
@@ -418,6 +423,16 @@ export function crossReferenceWithJms(
       ) {
         status = "RESOLVIDO";
         reason = `Assinatura de encomenda (${shortDate}) — não cobrar`;
+      } else if (isSuspeitaExtravio) {
+        status = "ATENCAO";
+        returnBadge = "Suspeita de Extravio";
+        reason = `${
+          bipe.includes("trânsito") ||
+          bipe.includes("transito") ||
+          bipe.includes("疑似运输途中遗失")
+            ? "Suspeita de extravio em trânsito"
+            : "Suspeita de extravio dentro das bases"
+        } — ação interna de finalização (não cobrar)`;
       } else if (jms.returnEligibility === "CBT_CUSTODIA") {
         const agingNum = Number(shipment.aging?.match(/\d+/)?.[0] ?? 0);
         const effectiveDays = Math.max(jms.custodyDays, agingNum);
