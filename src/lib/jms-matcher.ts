@@ -6,6 +6,7 @@ export type ReturnEligibilityType =
   | "FINALIZADOR_D65E"
   | "INTERCEPTADO"
   | "CRITERIO_3X"
+  | "CBT_CUSTODIA"
   | null;
 
 export interface JmsRecord {
@@ -16,6 +17,9 @@ export interface JmsRecord {
   unidadeDestino: string; // Coluna AR: Unidade de destino
   tipoProblematico: string; // Coluna AJ: Tipo problemático mais recente
   motorista: string; // Coluna R: Correio de coleta ou entrega
+  origemPedido: string; // Coluna AV: Nome da origem do pedido
+  isMercadoCBT: boolean;
+  custodyDays: number;
   validacao: "Válido" | "Inválido"; // Base mais recente === Unidade de destino
   saidasDiasDistintos: number;
   maxProblematicoMesmoTipoDias: number;
@@ -94,6 +98,18 @@ function pickCol(row: Record<string, unknown>, candidates: string[]): string {
   return "";
 }
 
+function isEligible3xProblemType(cleanProbKey: string): boolean {
+  return (
+    cleanProbKey.includes("endereço incorreto") ||
+    cleanProbKey.includes("endereco incorreto") ||
+    cleanProbKey.includes("endereço incompleto") ||
+    cleanProbKey.includes("endereco incompleto") ||
+    cleanProbKey.includes("impossibilidade de chegar") ||
+    cleanProbKey.includes("ausência do destinatário") ||
+    cleanProbKey.includes("ausencia do destinatario")
+  );
+}
+
 interface ScanAccumulator {
   latest: {
     bipe: string;
@@ -103,7 +119,10 @@ interface ScanAccumulator {
     problematico: string;
     motorista: string;
   };
+  origemPedido: string;
+  earliestDay: string;
   saidaDays: Set<string>;
+  eligibleProblemDays: Set<string>;
   problemDaysByType: Map<string, Set<string>>;
   hasD16a: boolean;
   hasD65e: boolean;
@@ -170,23 +189,40 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
         "Digitalizador",
         "Motorista",
       ]);
+      const origemPedido = pickCol(row, [
+        "Nome da origem do pedido",
+        "Origem do pedido",
+        "Origin",
+      ]);
+
+      const day = extractDay(tempo);
 
       let acc = accumulators.get(remessa);
       if (!acc) {
         acc = {
           latest: { bipe, tempo, base, destino, problematico, motorista },
+          origemPedido,
+          earliestDay: day,
           saidaDays: new Set<string>(),
+          eligibleProblemDays: new Set<string>(),
           problemDaysByType: new Map<string, Set<string>>(),
           hasD16a: false,
           hasD65e: false,
           hasInterceptado: false,
         };
         accumulators.set(remessa, acc);
-      } else if (tempo && (!acc.latest.tempo || tempo > acc.latest.tempo)) {
-        acc.latest = { bipe, tempo, base, destino, problematico, motorista };
+      } else {
+        if (tempo && (!acc.latest.tempo || tempo > acc.latest.tempo)) {
+          acc.latest = { bipe, tempo, base, destino, problematico, motorista };
+        }
+        if (origemPedido && !acc.origemPedido) {
+          acc.origemPedido = origemPedido;
+        }
+        if (day && (!acc.earliestDay || day < acc.earliestDay)) {
+          acc.earliestDay = day;
+        }
       }
 
-      const day = extractDay(tempo);
       const bipeLower = bipe.toLowerCase();
       const probLower = problematico.toLowerCase();
 
@@ -223,7 +259,8 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
           acc.hasD65e = true;
         }
 
-        if (day) {
+        if (day && isEligible3xProblemType(cleanProbKey)) {
+          acc.eligibleProblemDays.add(day);
           const set = acc.problemDaysByType.get(cleanProbKey) || new Set<string>();
           set.add(day);
           acc.problemDaysByType.set(cleanProbKey, set);
@@ -244,10 +281,14 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
         : "Inválido";
 
     const saidasDiasDistintos = acc.saidaDays.size;
-    let maxProblematicoMesmoTipoDias = 0;
-    for (const daySet of acc.problemDaysByType.values()) {
-      if (daySet.size > maxProblematicoMesmoTipoDias) {
-        maxProblematicoMesmoTipoDias = daySet.size;
+    const maxProblematicoMesmoTipoDias = acc.eligibleProblemDays.size;
+    const isMercadoCBT = acc.origemPedido.toUpperCase().includes("CBT");
+
+    let custodyDays = 0;
+    if (acc.earliestDay) {
+      const parsed = Date.parse(`${acc.earliestDay}T00:00:00Z`);
+      if (!Number.isNaN(parsed)) {
+        custodyDays = Math.max(0, Math.floor((Date.now() - parsed) / 86400000));
       }
     }
 
@@ -257,15 +298,24 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
     if (acc.hasInterceptado) {
       returnEligibility = "INTERCEPTADO";
       returnReason = "Finalizador: Interceptado (devolução imediata)";
-    } else if (acc.hasD16a) {
+    } else if (acc.hasD16a && saidasDiasDistintos >= 1) {
       returnEligibility = "FINALIZADOR_D16A";
-      returnReason = "Finalizador D16a: Recusa pelo cliente";
-    } else if (acc.hasD65e) {
+      returnReason =
+        "Finalizador D16a: Recusa pelo cliente — confirmar ativo + print de evidência antes de solicitar devolução";
+    } else if (acc.hasD65e && saidasDiasDistintos >= 1) {
       returnEligibility = "FINALIZADOR_D65E";
-      returnReason = "Finalizador D65e: Destinatário mudou de endereço";
+      returnReason =
+        "Finalizador D65e: Destinatário mudou de endereço — confirmar ativo + print de evidência antes de solicitar devolução";
     } else if (saidasDiasDistintos >= 3 && maxProblematicoMesmoTipoDias >= 3) {
-      returnEligibility = "CRITERIO_3X";
-      returnReason = `Critério 3× atingido (${saidasDiasDistintos} saídas + ${maxProblematicoMesmoTipoDias} problemáticos em dias distintos)`;
+      if (isMercadoCBT && custodyDays < 10) {
+        returnEligibility = "CBT_CUSTODIA";
+        returnReason = `Mercado CBT — manter em custódia por 10 dias corridos (${custodyDays}/10d após 3 tentativas)`;
+      } else {
+        returnEligibility = "CRITERIO_3X";
+        returnReason = isMercadoCBT
+          ? `Mercado CBT — custódia de 10 dias concluída (${custodyDays}d), solicitar devolução`
+          : `Critério 3× atingido (${saidasDiasDistintos} saídas + ${maxProblematicoMesmoTipoDias} problemáticos elegíveis em dias distintos)`;
+      }
     }
 
     map.set(remessa, {
@@ -276,6 +326,9 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
       unidadeDestino: acc.latest.destino,
       tipoProblematico: acc.latest.problematico,
       motorista: acc.latest.motorista,
+      origemPedido: acc.origemPedido,
+      isMercadoCBT,
+      custodyDays,
       validacao,
       saidasDiasDistintos,
       maxProblematicoMesmoTipoDias,
@@ -346,23 +399,41 @@ export function crossReferenceWithJms(
         bipe.includes("signed")
       ) {
         status = "RESOLVIDO";
-        reason = `Assinatura de encomenda (${shortDate})`;
+        reason = `Assinatura de encomenda (${shortDate}) — não cobrar`;
+      } else if (jms.returnEligibility === "CBT_CUSTODIA") {
+        const agingNum = Number(shipment.aging?.match(/\d+/)?.[0] ?? 0);
+        const effectiveDays = Math.max(jms.custodyDays, agingNum);
+        if (effectiveDays >= 10) {
+          status = "DEVOLUCAO";
+          eligibleForReturn = true;
+          recommendedTemplateId = "solicitar_devolucao";
+          returnBadge = "CBT: Fim Custódia 10d";
+          reason = `Mercado CBT — custódia de 10 dias concluída (${effectiveDays}d), solicitar devolução`;
+          criterio3xQtd += 1;
+        } else {
+          status = "ATENCAO";
+          eligibleForReturn = false;
+          returnBadge = `CBT: Custódia (${effectiveDays}/10d)`;
+          reason = `Mercado CBT — manter em custódia por 10 dias corridos (${effectiveDays}/10d)`;
+        }
       } else if (jms.returnEligibility) {
         status = "DEVOLUCAO";
         eligibleForReturn = true;
         recommendedTemplateId = "solicitar_devolucao";
         reason = jms.returnReason || "Elegível para devolução";
         if (jms.returnEligibility === "FINALIZADOR_D16A") {
-          returnBadge = "Finalizador D16a";
+          returnBadge = jms.isMercadoCBT ? "CBT • Finalizador D16a" : "Finalizador D16a";
           finalizadoresQtd += 1;
         } else if (jms.returnEligibility === "FINALIZADOR_D65E") {
-          returnBadge = "Finalizador D65e";
+          returnBadge = jms.isMercadoCBT ? "CBT • Finalizador D65e" : "Finalizador D65e";
           finalizadoresQtd += 1;
         } else if (jms.returnEligibility === "INTERCEPTADO") {
           returnBadge = "Interceptado";
           finalizadoresQtd += 1;
         } else {
-          returnBadge = "3× Tentativas + 3× Prob.";
+          returnBadge = jms.isMercadoCBT
+            ? "CBT: Fim Custódia 10d"
+            : "3× Tentativas + 3× Prob.";
           criterio3xQtd += 1;
         }
       } else if (isProblematico) {
