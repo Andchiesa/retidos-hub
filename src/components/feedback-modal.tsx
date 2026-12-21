@@ -175,12 +175,20 @@ export function FeedbackModal({
     onNotify(`Resposta salva para ${item.user_name}!`);
   };
 
+  const categoryLabel = (cat: string) => {
+    if (!isZh) return cat;
+    if (cat === "Melhoria") return "改进建议";
+    if (cat === "Oportunidade") return "业务机会";
+    if (cat === "Ajuste / Bug") return "问题修复";
+    return cat;
+  };
+
   const statusBadge = (status: FeedbackItem["status"]) => {
     if (status === "concluido") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 text-[10px] font-bold">
           <CheckCircle2 className="h-3 w-3" />
-          Concluído
+          {isZh ? "已完成" : "Concluído"}
         </span>
       );
     }
@@ -188,13 +196,13 @@ export function FeedbackModal({
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2.5 py-0.5 text-[10px] font-bold">
           <Clock className="h-3 w-3" />
-          Em análise
+          {isZh ? "评估中" : "Em análise"}
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-[#E60012]/10 text-[#E60012] px-2.5 py-0.5 text-[10px] font-bold">
-        Aberto
+        {isZh ? "待处理" : "Aberto"}
       </span>
     );
   };
@@ -236,7 +244,9 @@ export function FeedbackModal({
             className="rounded-2xl bg-neutral-50 dark:bg-[#191922] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold">Nova solicitação</span>
+              <span className="text-xs font-bold">
+                {isZh ? "新建反馈" : "Nova solicitação"}
+              </span>
               <div className="flex items-center gap-1.5">
                 {["Melhoria", "Oportunidade", "Ajuste / Bug"].map((cat) => (
                   <button
@@ -249,7 +259,7 @@ export function FeedbackModal({
                         : "bg-white dark:bg-[#23232E] text-neutral-500 dark:text-neutral-300"
                     }`}
                   >
-                    {cat}
+                    {categoryLabel(cat)}
                   </button>
                 ))}
               </div>
@@ -288,16 +298,18 @@ export function FeedbackModal({
           {/* List of Feedbacks */}
           <div className="space-y-3">
             <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-              Registros ({items.length})
+              {isZh ? `反馈记录 (${items.length})` : `Registros (${items.length})`}
             </h4>
 
             {loading ? (
               <p className="text-xs text-neutral-400 text-center py-6">
-                Carregando feedbacks...
+                {isZh ? "正在加载反馈..." : "Carregando feedbacks..."}
               </p>
             ) : items.length === 0 ? (
               <p className="text-xs text-neutral-400 text-center py-6">
-                Nenhum feedback enviado ainda. Seja o primeiro a sugerir uma melhoria!
+                {isZh
+                  ? "暂无反馈记录，欢迎成为第一个提出改进建议的人！"
+                  : "Nenhum feedback enviado ainda. Seja o primeiro a sugerir uma melhoria!"}
               </p>
             ) : (
               items.map((item) => (
@@ -311,7 +323,7 @@ export function FeedbackModal({
                         {item.user_name}
                       </span>
                       <span className="text-[10px] font-mono uppercase text-neutral-400">
-                        • {item.category}
+                        • {categoryLabel(item.category)}
                       </span>
                     </div>
                     {statusBadge(item.status)}
@@ -324,7 +336,7 @@ export function FeedbackModal({
                   {item.admin_reply && (
                     <div className="rounded-xl bg-white dark:bg-[#121218] border-l-2 border-[#E60012] p-3">
                       <p className="text-[10px] font-mono uppercase text-[#E60012] font-bold">
-                        Resposta da Gestão
+                        {isZh ? "管理层回复" : "Resposta da Gestão"}
                       </p>
                       <p className="text-xs text-neutral-700 dark:text-neutral-200 mt-1">
                         {item.admin_reply}
@@ -344,7 +356,11 @@ export function FeedbackModal({
                             [item.id]: e.target.value,
                           }))
                         }
-                        placeholder="Responder ao solicitante..."
+                        placeholder={
+                          isZh
+                            ? "回复提交人..."
+                            : "Responder ao solicitante..."
+                        }
                         className="flex-1 min-w-[180px] h-8 rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-1 focus:ring-[#E60012]"
                       />
                       <select
@@ -357,16 +373,16 @@ export function FeedbackModal({
                         }
                         className="h-8 rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-2.5 text-[11px] font-semibold"
                       >
-                        <option value="aberto">Aberto</option>
-                        <option value="em_analise">Em análise</option>
-                        <option value="concluido">Concluído</option>
+                        <option value="aberto">{isZh ? "待处理" : "Aberto"}</option>
+                        <option value="em_analise">{isZh ? "评估中" : "Em análise"}</option>
+                        <option value="concluido">{isZh ? "已完成" : "Concluído"}</option>
                       </select>
                       <button
                         type="button"
                         onClick={() => handleAdminReply(item)}
                         className="pill-btn h-8 px-3 bg-[#111217] dark:bg-white text-white dark:text-[#111217] text-[11px] font-bold"
                       >
-                        Responder
+                        {isZh ? "回复" : "Responder"}
                       </button>
                     </div>
                   )}
