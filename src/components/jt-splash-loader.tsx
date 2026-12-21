@@ -29,8 +29,11 @@ export function JTSplashLoader({ label }: { label?: string }) {
 
       {/* Logo container with metallic sheen sweep */}
       <div className="relative z-10 flex flex-col items-center gap-6 px-6">
-        <div className="relative overflow-hidden rounded-3xl bg-white/85 dark:bg-[#14151C]/90 backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] px-10 py-7 shadow-2xl jt-splash-pop">
-          <JTLogo className="h-10 sm:h-12 w-auto" />
+        <div className="relative overflow-hidden rounded-3xl bg-white/90 dark:bg-[#14151C]/90 backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] px-10 py-7 shadow-2xl jt-splash-pop">
+          <JTLogo
+            variant="red"
+            className="h-11 w-[176px] sm:h-14 sm:w-[224px]"
+          />
           {/* Glossy diagonal sheen */}
           <div
             aria-hidden
