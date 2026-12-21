@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { JTLogo } from "@/components/jt-logo";
 import { useLanguage } from "@/lib/i18n";
 
 export function JTSplashLoader({ label }: { label?: string }) {
@@ -13,83 +12,154 @@ export function JTSplashLoader({ label }: { label?: string }) {
     (isZh ? "正在加载运营数据看板..." : "Preparando painel operacional...");
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-[#0B0C10] overflow-hidden select-none">
-      {/* Subtle animated crimson ambient glow */}
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#F8F9FB] dark:bg-[#090A0E] overflow-hidden select-none">
+      {/* Soft ambient crimson aura (no hard circle/shape) */}
       <div
         aria-hidden
-        className="pointer-events-none absolute h-72 w-72 rounded-full bg-[#E60012]/15 dark:bg-[#E60012]/20 blur-3xl animate-pulse"
+        className="pointer-events-none absolute h-[420px] w-[420px] rounded-full bg-[#E60012]/[0.10] dark:bg-[#E60012]/[0.16] blur-[110px] jt-aura"
       />
 
-      {/* Expanding kinetic rings */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute h-44 w-44 rounded-full border border-[#E60012]/20 animate-ping"
-        style={{ animationDuration: "2.2s" }}
-      />
-
-      {/* Logo container with metallic sheen sweep */}
-      <div className="relative z-10 flex flex-col items-center gap-6 px-6">
-        <div className="relative overflow-hidden rounded-3xl bg-white/90 dark:bg-[#14151C]/90 backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] px-10 py-7 shadow-2xl jt-splash-pop">
-          <JTLogo
-            variant="red"
-            className="h-11 w-[176px] sm:h-14 sm:w-[224px]"
-          />
-          {/* Glossy diagonal sheen */}
+      {/* Center pure-logo motion stage */}
+      <div className="relative z-10 flex flex-col items-center gap-8 px-6">
+        <div className="relative flex items-center justify-center">
+          {/* Speed-streak light trail behind logo */}
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/50 dark:via-white/20 to-transparent jt-splash-sheen"
+            className="pointer-events-none absolute -inset-x-16 h-[2px] bg-gradient-to-r from-transparent via-[#E60012] to-transparent jt-streak"
           />
+
+          {/* Pure J&T Express Red Logo (zero box/border) with clip-path motion wipe */}
+          <div className="relative h-14 w-[224px] sm:h-16 sm:w-[256px] jt-logo-reveal">
+            {/* Base Red Logo */}
+            <span
+              role="img"
+              aria-label="J&T Express"
+              className="block h-full w-full bg-[#E60012]"
+              style={{
+                WebkitMaskImage: "url(/jt-logo-white.png)",
+                maskImage: "url(/jt-logo-white.png)",
+                WebkitMaskRepeat: "no-repeat",
+                maskRepeat: "no-repeat",
+                WebkitMaskSize: "contain",
+                maskSize: "contain",
+                WebkitMaskPosition: "center",
+                maskPosition: "center",
+              }}
+            />
+
+            {/* Specular Light Glint masked strictly to the logo letters */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 block jt-logo-glint"
+              style={{
+                WebkitMaskImage: "url(/jt-logo-white.png)",
+                maskImage: "url(/jt-logo-white.png)",
+                WebkitMaskRepeat: "no-repeat",
+                maskRepeat: "no-repeat",
+                WebkitMaskSize: "contain",
+                maskSize: "contain",
+                WebkitMaskPosition: "center",
+                maskPosition: "center",
+                background:
+                  "linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.78) 50%, transparent 75%)",
+                backgroundSize: "240% 100%",
+              }}
+            />
+          </div>
         </div>
 
-        {/* Slim kinetic progress bar */}
-        <div className="flex flex-col items-center gap-2.5">
-          <div className="h-1.5 w-48 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.08]">
-            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#E60012] via-[#FF4D5E] to-[#E60012] jt-splash-bar" />
+        {/* Minimal hairline progress + subtitle */}
+        <div className="flex flex-col items-center gap-3 jt-sub-fade">
+          <div className="h-[2px] w-44 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.10]">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-[#E60012] to-[#FF4D5E] jt-progress" />
           </div>
-          <p className="text-xs font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
+          <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-neutral-400 dark:text-neutral-500">
             {text}
           </p>
         </div>
       </div>
 
       <style jsx>{`
-        .jt-splash-pop {
-          animation: jtPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        .jt-aura {
+          animation: jtAura 2.4s ease-in-out infinite alternate;
         }
-        .jt-splash-sheen {
-          animation: jtSheen 1.6s ease-in-out infinite;
+        .jt-streak {
+          animation: jtStreak 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
-        .jt-splash-bar {
-          animation: jtBar 1.25s ease-in-out infinite;
+        .jt-logo-reveal {
+          animation: jtReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
-        @keyframes jtPop {
+        .jt-logo-glint {
+          animation: jtGlint 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.35s infinite;
+        }
+        .jt-sub-fade {
+          animation: jtSubFade 0.6s ease-out 0.25s both;
+        }
+        .jt-progress {
+          animation: jtProgress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+        @keyframes jtAura {
+          0% {
+            transform: scale(0.9);
+            opacity: 0.65;
+          }
+          100% {
+            transform: scale(1.12);
+            opacity: 1;
+          }
+        }
+        @keyframes jtStreak {
           0% {
             opacity: 0;
-            transform: scale(0.92) translateY(8px);
+            transform: translateX(-120%) scaleX(0.3);
+          }
+          45% {
+            opacity: 0.9;
+            transform: translateX(0%) scaleX(1);
+          }
+          100% {
+            opacity: 0;
+            transform: translateX(120%) scaleX(0.4);
+          }
+        }
+        @keyframes jtReveal {
+          0% {
+            opacity: 0;
+            clip-path: inset(0 100% 0 0);
+            transform: translateX(-18px) scale(0.95);
+            filter: drop-shadow(0 0 0px rgba(230, 0, 18, 0));
           }
           100% {
             opacity: 1;
-            transform: scale(1) translateY(0);
+            clip-path: inset(0 0% 0 0);
+            transform: translateX(0) scale(1);
+            filter: drop-shadow(0 10px 28px rgba(230, 0, 18, 0.24));
           }
         }
-        @keyframes jtSheen {
+        @keyframes jtGlint {
           0% {
-            transform: translateX(-120%) skewX(-18deg);
+            background-position: 200% 0;
           }
-          60%,
           100% {
-            transform: translateX(220%) skewX(-18deg);
+            background-position: -120% 0;
           }
         }
-        @keyframes jtBar {
+        @keyframes jtSubFade {
+          0% {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        @keyframes jtProgress {
           0% {
             transform: translateX(-100%);
           }
-          50% {
-            transform: translateX(100%);
-          }
           100% {
-            transform: translateX(220%);
+            transform: translateX(260%);
           }
         }
       `}</style>
