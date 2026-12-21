@@ -5,8 +5,10 @@ import * as THREE from "three";
 
 export function CrimsonCardWebGL({
   opacityClass = "opacity-95",
+  variant = "crimson",
 }: {
   opacityClass?: string;
+  variant?: "crimson" | "obsidian";
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -63,7 +65,30 @@ export function CrimsonCardWebGL({
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
-      fragmentShader: `
+      fragmentShader:
+        variant === "obsidian"
+          ? `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vWave;
+        void main() {
+          vec3 pitchBlack = vec3(0.03, 0.03, 0.05);
+          vec3 carbonDark = vec3(0.09, 0.10, 0.14);
+          vec3 slateGlow = vec3(0.20, 0.21, 0.27);
+          vec3 crimsonHint = vec3(0.55, 0.06, 0.12);
+
+          float t = clamp(vWave * 1.6 + 0.52, 0.0, 1.0);
+          vec3 col = mix(pitchBlack, carbonDark, smoothstep(0.0, 0.55, t));
+          col = mix(col, slateGlow, smoothstep(0.45, 0.88, t));
+          col = mix(col, crimsonHint, smoothstep(0.84, 1.0, t) * 0.28);
+
+          float sheen = pow(max(0.0, sin((vUv.x + vUv.y) * 5.0 - uTime * 0.7)), 6.0);
+          col += vec3(0.85, 0.88, 0.96) * sheen * 0.14;
+
+          gl_FragColor = vec4(col, 0.94);
+        }
+      `
+          : `
         uniform float uTime;
         varying vec2 vUv;
         varying float vWave;
@@ -101,10 +126,10 @@ export function CrimsonCardWebGL({
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute("position", new THREE.BufferAttribute(pPositions, 3));
     const pMat = new THREE.PointsMaterial({
-      color: 0xffd6d9,
+      color: variant === "obsidian" ? 0xd4d8e8 : 0xffd6d9,
       size: 0.045,
       transparent: true,
-      opacity: 0.55,
+      opacity: variant === "obsidian" ? 0.45 : 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });

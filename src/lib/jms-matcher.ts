@@ -410,6 +410,9 @@ export function crossReferenceWithJms(
         bipe.includes("encomenda recebida") ||
         bipe.includes("entrada no galpão de pacote não expedido") ||
         bipe.includes("entrada no galpao de pacote nao expedido");
+      const isExpedicao =
+        bipe.includes("bipe de expedição") ||
+        bipe.includes("bipe de expedicao");
 
       const isSuspeitaExtravio =
         bipe.includes("suspeita de extravio") ||
@@ -487,6 +490,10 @@ export function crossReferenceWithJms(
           recommendedTemplateId = "sem_prestacao";
           reason = `Sem prestação de contas — Saída para entrega em ${shortDate || "data anterior"}`;
         }
+      } else if (isExpedicao) {
+        status = "COBRAR";
+        recommendedTemplateId = "em_transferencia";
+        reason = `Em transferência (Bipe de expedição${shortDate ? ` em ${shortDate}` : ""}) — realizar ativo com o cliente`;
       } else if (jms.validacao === "Inválido") {
         status = "ATENCAO";
         reason = `Inválido: base atual (${jms.baseMaisRecente || "?"}) ≠ destino (${

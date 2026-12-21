@@ -16,6 +16,7 @@ import {
   User,
 } from "lucide-react";
 import { JTLogo } from "@/components/jt-logo";
+import { CrimsonCardWebGL } from "@/components/crimson-card-webgl";
 import { LanguageToggle } from "@/components/language-toggle";
 import { MoltenBackdrop } from "@/components/molten-backdrop";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -345,19 +346,20 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Bottom-left Obsidian Info Card */}
-          <div className="rounded-[26px] bg-[#111217] dark:bg-[#17171E] text-white p-6 shadow-bento-dark border border-white/[0.06] flex items-end justify-between">
-            <div>
+          {/* Bottom-left Obsidian Info Card (Animated Three.js Obsidian Silk) */}
+          <div className="relative overflow-hidden rounded-[26px] bg-[#0C0D12] text-white p-6 shadow-bento-dark border border-white/[0.08] flex items-end justify-between">
+            <CrimsonCardWebGL variant="obsidian" opacityClass="opacity-95" />
+            <div className="relative z-10">
               <p className="text-lg font-bold tracking-tight">
                 {lang === "zh" ? "滞留与无动静" : "Retidos & Sem Mov"}
               </p>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-neutral-300/90 mt-0.5">
                 {lang === "zh"
                   ? "飞书汇报 • JMS核对"
                   : "Reporte Feishu • Cruzamento JMS"}
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF4D5E]">
+            <span className="relative z-10 inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF4D5E]">
               <Sparkles className="h-3.5 w-3.5" />
               {lang === "zh" ? "在线运行" : "Produção"}
             </span>
