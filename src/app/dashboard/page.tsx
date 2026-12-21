@@ -729,6 +729,7 @@ export default function DashboardPage() {
         user={user}
         shipments={filteredRealRecords || workbookData?.records || []}
         jmsSummary={jmsSummary}
+        onJmsSummaryChange={setJmsSummary}
         onOpenJms={openJmsCrossRef}
         onNotify={showToast}
       />

@@ -132,6 +132,7 @@ interface ScanAccumulator {
   hasD16a: boolean;
   hasD65e: boolean;
   hasInterceptado: boolean;
+  hasDigitalizacaoInterceptor: boolean;
 }
 
 export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> {
@@ -214,6 +215,7 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
           hasD16a: false,
           hasD65e: false,
           hasInterceptado: false,
+          hasDigitalizacaoInterceptor: false,
         };
         accumulators.set(remessa, acc);
       } else {
@@ -239,10 +241,19 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
         if (day) acc.saidaDays.add(day);
       }
 
-      // Track interceptado
+      // Track interceptado (Registro de pacote interceptador / Digitalização de pacote interceptor)
       if (
+        bipeLower.includes("digitalização de pacote interceptor") ||
+        bipeLower.includes("digitalizacao de pacote interceptor")
+      ) {
+        acc.hasInterceptado = true;
+        acc.hasDigitalizacaoInterceptor = true;
+      } else if (
+        bipeLower.includes("registro de pacote interceptador") ||
         bipeLower.includes("interceptad") ||
-        probLower.includes("interceptad")
+        bipeLower.includes("interceptor") ||
+        probLower.includes("interceptad") ||
+        probLower.includes("interceptor")
       ) {
         acc.hasInterceptado = true;
       }
@@ -302,7 +313,9 @@ export async function parseJmsFile(file: File): Promise<Map<string, JmsRecord>> 
 
     if (acc.hasInterceptado) {
       returnEligibility = "INTERCEPTADO";
-      returnReason = "Finalizador: Interceptado (devolução imediata)";
+      returnReason = acc.hasDigitalizacaoInterceptor
+        ? "Digitalização de pacote interceptor — tentativa de movimentação em pacote interceptado; solicitar devolução imediata"
+        : "Registro de pacote interceptador (matriz >10d) — solicitar processo de devolução";
     } else if (acc.hasD16a && saidasDiasDistintos >= 1) {
       returnEligibility = "FINALIZADOR_D16A";
       returnReason =

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
   Check,
@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  FileUp,
   GitCompare,
   Pencil,
   Search,
@@ -16,7 +17,12 @@ import {
 } from "lucide-react";
 import { AuthUser } from "@/lib/auth";
 import { ShipmentRecord } from "@/lib/excel-parser";
-import { CrossRefSummary } from "@/lib/jms-matcher";
+import {
+  crossReferenceWithJms,
+  CrossRefSummary,
+  JmsRecord,
+  parseJmsFile,
+} from "@/lib/jms-matcher";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL } from "@/data/mock-dashboard";
 import {
@@ -36,6 +42,7 @@ interface CobrancasModalProps {
   user: AuthUser;
   shipments: ShipmentRecord[];
   jmsSummary: CrossRefSummary | null;
+  onJmsSummaryChange?: (summary: CrossRefSummary | null) => void;
   onOpenJms: () => void;
   onNotify: (msg: string) => void;
 }
@@ -101,11 +108,19 @@ export function CobrancasModal({
   user,
   shipments,
   jmsSummary,
+  onJmsSummaryChange,
   onOpenJms,
   onNotify,
 }: CobrancasModalProps) {
   const { lang } = useLanguage();
   const isZh = lang === "zh";
+
+  const jmsInputRef = useRef<HTMLInputElement>(null);
+  const [localJmsMap, setLocalJmsMap] = useState<Map<string, JmsRecord> | null>(
+    null
+  );
+  const [jmsFileCount, setJmsFileCount] = useState(0);
+  const [jmsLoading, setJmsLoading] = useState(false);
 
   const [focus, setFocus] = useState<FocusMode>("foco");
   const [minDays, setMinDays] = useState<number>(0);
@@ -118,6 +133,50 @@ export function CobrancasModal({
   );
   const [expandedBase, setExpandedBase] = useState<string | null>(null);
   const [doneBases, setDoneBases] = useState<Record<string, boolean>>({});
+
+  const handleUploadJmsHere = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setJmsLoading(true);
+    try {
+      const merged = new Map<string, JmsRecord>(localJmsMap ?? []);
+      let addedFiles = 0;
+      for (const file of files) {
+        const parsed = await parseJmsFile(file);
+        if (parsed.size > 0) {
+          addedFiles += 1;
+          for (const [k, v] of parsed.entries()) {
+            merged.set(k, v);
+          }
+        }
+      }
+      if (addedFiles === 0) {
+        onNotify("Nenhuma remessa localizada no(s) arquivo(s) JMS enviado(s).");
+      } else {
+        setLocalJmsMap(merged);
+        setJmsFileCount((c) => c + addedFiles);
+        const nextSummary = crossReferenceWithJms(shipments, merged);
+        onJmsSummaryChange?.(nextSummary);
+        onNotify(
+          `JMS cruzado: ${nextSummary.matchedInJms.toLocaleString("pt-BR")} remessas localizadas (${merged.size.toLocaleString("pt-BR")} IDs únicos)!`
+        );
+      }
+    } catch {
+      onNotify("Erro ao ler arquivo(s) JMS (.xlsx ou .csv).");
+    } finally {
+      setJmsLoading(false);
+      if (jmsInputRef.current) jmsInputRef.current.value = "";
+    }
+  };
+
+  const handleClearJmsHere = () => {
+    setLocalJmsMap(null);
+    setJmsFileCount(0);
+    onJmsSummaryChange?.(null);
+    onNotify("Lotes JMS limpos.");
+  };
 
   const baseGroups = useMemo<BaseGroup[]>(() => {
     const map = new Map<string, BaseGroup>();
@@ -384,6 +443,14 @@ export function CobrancasModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={jmsInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              multiple
+              onChange={handleUploadJmsHere}
+              className="hidden"
+            />
             <button
               type="button"
               onClick={handleCopy1000Ids}
@@ -391,7 +458,7 @@ export function CobrancasModal({
               className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
             >
               <Copy className="h-3.5 w-3.5" />
-              Copiar 1.000 IDs
+              1. Copiar 1.000 IDs
             </button>
             <button
               type="button"
@@ -404,21 +471,41 @@ export function CobrancasModal({
             </button>
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onOpenJms();
-              }}
-              className="pill-btn h-9 px-3.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-bold"
+              disabled={jmsLoading}
+              onClick={() => jmsInputRef.current?.click()}
+              title="Subir 1 ou mais arquivos baixados do JMS direto aqui"
+              className="pill-btn h-9 px-3.5 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-bold shadow-crimson-glow disabled:opacity-60"
             >
-              <GitCompare className="h-3.5 w-3.5" />
-              {jmsSummary
-                ? isZh
-                  ? "更新 JMS"
-                  : "Atualizar JMS"
-                : isZh
-                  ? "关联 JMS 表格"
-                  : "Cruzar com JMS"}
+              <FileUp className="h-3.5 w-3.5" />
+              {jmsLoading
+                ? "Cruzando..."
+                : jmsFileCount > 0 || jmsSummary
+                  ? "+ Adicionar Lote JMS"
+                  : "2. Subir Retorno JMS"}
             </button>
+            {(jmsFileCount > 0 || jmsSummary) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenJms();
+                  }}
+                  title="Abrir tabela detalhada do cruzamento JMS"
+                  className="pill-btn h-9 px-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[11px] font-bold"
+                >
+                  <GitCompare className="h-3.5 w-3.5" />
+                  Ver Tabela JMS
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearJmsHere}
+                  className="pill-btn h-9 px-2.5 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-500 hover:text-[#E60012] text-[11px] font-bold"
+                >
+                  Limpar
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -428,6 +515,33 @@ export function CobrancasModal({
             </button>
           </div>
         </div>
+
+        {/* Inline JMS Summary Strip when JMS is active */}
+        {jmsSummary && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-2 bg-[#FFF0F1]/60 dark:bg-[#E60012]/[0.08] border-b border-[#E60012]/15 text-[11px]">
+            <span className="font-bold text-neutral-700 dark:text-neutral-200">
+              JMS ativo: {jmsSummary.matchedInJms.toLocaleString("pt-BR")} de{" "}
+              {jmsSummary.total.toLocaleString("pt-BR")} remessas cruzadas
+              {localJmsMap
+                ? ` • ${localJmsMap.size.toLocaleString("pt-BR")} IDs únicos (${jmsFileCount} lote${jmsFileCount === 1 ? "" : "s"})`
+                : ""}
+            </span>
+            <div className="flex flex-wrap items-center gap-2 font-mono font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300">
+                Devolução: {jmsSummary.devolucaoQtd}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#E60012]/15 text-[#E60012]">
+                Cobrar: {jmsSummary.cobrarQtd}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                Atenção: {jmsSummary.atencaoQtd}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                Resolvidos: {jmsSummary.resolvidoQtd}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Filter Bar: Focus + Aging Criticality + Search */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-6 py-3 bg-neutral-50/80 dark:bg-[#16161E] border-b border-black/[0.05] dark:border-white/[0.06]">
