@@ -48,6 +48,7 @@ import { FeishuReportModal } from "@/components/feishu-report-modal";
 import { InteractiveCard } from "@/components/interactive-card";
 import { JmsCrossRefModal } from "@/components/jms-crossref-modal";
 import { JTLogo } from "@/components/jt-logo";
+import { JTSplashLoader } from "@/components/jt-splash-loader";
 import { LanguageToggle } from "@/components/language-toggle";
 import { MoltenBackdrop } from "@/components/molten-backdrop";
 import { RmConfigModal } from "@/components/rm-config-modal";
@@ -647,11 +648,7 @@ export default function DashboardPage() {
   }, [filteredRealRecords, lang]);
 
   if (checkingAuth || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0B0E]">
-        <div className="h-8 w-8 rounded-full border-2 border-[#E60012] border-t-transparent animate-spin" />
-      </div>
-    );
+    return <JTSplashLoader />;
   }
 
   const donutData =

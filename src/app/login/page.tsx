@@ -16,6 +16,7 @@ import {
   User,
 } from "lucide-react";
 import { JTLogo } from "@/components/jt-logo";
+import { JTSplashLoader } from "@/components/jt-splash-loader";
 import { CrimsonCardWebGL } from "@/components/crimson-card-webgl";
 import { LanguageToggle } from "@/components/language-toggle";
 import { MoltenBackdrop } from "@/components/molten-backdrop";
@@ -40,6 +41,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
@@ -114,7 +116,8 @@ export default function LoginPage() {
         setInfoMessage(info);
         return;
       }
-      router.push("/dashboard");
+      setRedirecting(true);
+      setTimeout(() => router.push("/dashboard"), 750);
       return;
     }
 
@@ -126,8 +129,13 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
+    setRedirecting(true);
+    setTimeout(() => router.push("/dashboard"), 750);
   };
+
+  if (redirecting) {
+    return <JTSplashLoader />;
+  }
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden flex items-center justify-center p-4 sm:p-8 bg-[#F4F2F3] dark:bg-[#09090C]">
