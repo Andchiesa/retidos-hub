@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
@@ -43,6 +44,7 @@ interface CobrancasModalProps {
   shipments: ShipmentRecord[];
   jmsSummary: CrossRefSummary | null;
   onJmsSummaryChange?: (summary: CrossRefSummary | null) => void;
+  onUploadDailyExcel?: () => void;
   onOpenJms: () => void;
   onNotify: (msg: string) => void;
 }
@@ -109,6 +111,7 @@ export function CobrancasModal({
   shipments,
   jmsSummary,
   onJmsSummaryChange,
+  onUploadDailyExcel,
   onOpenJms,
   onNotify,
 }: CobrancasModalProps) {
@@ -177,6 +180,15 @@ export function CobrancasModal({
     onJmsSummaryChange?.(null);
     onNotify("Lotes JMS limpos.");
   };
+
+  const hasRealWaybills = useMemo(
+    () =>
+      shipments.some(
+        (s) =>
+          s.remessa && !s.remessa.startsWith("SNAP-") && /\d{8,}/.test(s.remessa)
+      ),
+    [shipments]
+  );
 
   const baseGroups = useMemo<BaseGroup[]>(() => {
     const map = new Map<string, BaseGroup>();
@@ -515,6 +527,32 @@ export function CobrancasModal({
             </button>
           </div>
         </div>
+
+        {/* Snapshot Mode Guard Banner (prevents SNAP-xxxx in collections) */}
+        {!hasRealWaybills && (
+          <div className="px-6 py-3 bg-amber-50 dark:bg-amber-500/10 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="flex items-start gap-2.5 max-w-2xl">
+              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              <p>
+                <strong>Modo Histórico (resumo sem IDs individuais):</strong> os
+                códigos <code>SNAP-...</code> são apenas o resumo salvo no
+                histórico. Para gerar cobranças com os{" "}
+                <strong>IDs reais das remessas</strong> e cruzar com o JMS,
+                importe a planilha detalhada do dia.
+              </p>
+            </div>
+            {onUploadDailyExcel && (
+              <button
+                type="button"
+                onClick={onUploadDailyExcel}
+                className="pill-btn h-8 px-3.5 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0"
+              >
+                <FileUp className="h-3.5 w-3.5" />
+                Subir Planilha do Dia
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Inline JMS Summary Strip when JMS is active */}
         {jmsSummary && (

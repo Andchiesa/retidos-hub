@@ -727,6 +727,10 @@ export default function DashboardPage() {
         shipments={filteredRealRecords || workbookData?.records || []}
         jmsSummary={jmsSummary}
         onJmsSummaryChange={setJmsSummary}
+        onUploadDailyExcel={() => {
+          setCobrancasOpen(false);
+          fileInputRef.current?.click();
+        }}
         onOpenJms={openJmsCrossRef}
         onNotify={showToast}
       />
