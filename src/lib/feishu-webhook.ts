@@ -1,24 +1,42 @@
-export type FeishuChannelId = "teste" | "base" | "franquia";
+export type FeishuChannelId = "teste" | "rm_auto";
+
+export const FEISHU_RMS = ["Assis", "Aurélio", "Sunny", "Willie"] as const;
+export type FeishuRmName = (typeof FEISHU_RMS)[number];
 
 export interface FeishuWebhookEntry {
   url: string;
   secret?: string;
 }
 
-export interface FeishuWebhookConfig {
-  teste: FeishuWebhookEntry;
+export interface FeishuRmWebhooks {
   base: FeishuWebhookEntry;
   franquia: FeishuWebhookEntry;
+}
+
+export interface FeishuWebhookConfig {
+  teste: FeishuWebhookEntry;
+  rms: Record<FeishuRmName, FeishuRmWebhooks>;
   appId?: string;
   appSecret?: string;
 }
 
-const STORAGE_KEY = "jt_feishu_webhooks_v1";
+const STORAGE_KEY = "jt_feishu_webhooks_v2";
+
+function emptyRm(): FeishuRmWebhooks {
+  return {
+    base: { url: "", secret: "" },
+    franquia: { url: "", secret: "" },
+  };
+}
 
 export const EMPTY_WEBHOOK_CONFIG: FeishuWebhookConfig = {
   teste: { url: "", secret: "" },
-  base: { url: "", secret: "" },
-  franquia: { url: "", secret: "" },
+  rms: {
+    Assis: emptyRm(),
+    Aurélio: emptyRm(),
+    Sunny: emptyRm(),
+    Willie: emptyRm(),
+  },
   appId: "",
   appSecret: "",
 };
@@ -26,15 +44,54 @@ export const EMPTY_WEBHOOK_CONFIG: FeishuWebhookConfig = {
 export function loadFeishuWebhooks(): FeishuWebhookConfig {
   if (typeof window === "undefined") return { ...EMPTY_WEBHOOK_CONFIG };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem("jt_feishu_webhooks_v1");
     if (!raw) return { ...EMPTY_WEBHOOK_CONFIG };
     const parsed = JSON.parse(raw) as Partial<FeishuWebhookConfig>;
     return {
       teste: { url: parsed.teste?.url || "", secret: parsed.teste?.secret || "" },
-      base: { url: parsed.base?.url || "", secret: parsed.base?.secret || "" },
-      franquia: {
-        url: parsed.franquia?.url || "",
-        secret: parsed.franquia?.secret || "",
+      rms: {
+        Assis: {
+          base: {
+            url: parsed.rms?.Assis?.base?.url || "",
+            secret: parsed.rms?.Assis?.base?.secret || "",
+          },
+          franquia: {
+            url: parsed.rms?.Assis?.franquia?.url || "",
+            secret: parsed.rms?.Assis?.franquia?.secret || "",
+          },
+        },
+        Aurélio: {
+          base: {
+            url: parsed.rms?.Aurélio?.base?.url || "",
+            secret: parsed.rms?.Aurélio?.base?.secret || "",
+          },
+          franquia: {
+            url: parsed.rms?.Aurélio?.franquia?.url || "",
+            secret: parsed.rms?.Aurélio?.franquia?.secret || "",
+          },
+        },
+        Sunny: {
+          base: {
+            url: parsed.rms?.Sunny?.base?.url || "",
+            secret: parsed.rms?.Sunny?.base?.secret || "",
+          },
+          franquia: {
+            url: parsed.rms?.Sunny?.franquia?.url || "",
+            secret: parsed.rms?.Sunny?.franquia?.secret || "",
+          },
+        },
+        Willie: {
+          base: {
+            url: parsed.rms?.Willie?.base?.url || "",
+            secret: parsed.rms?.Willie?.base?.secret || "",
+          },
+          franquia: {
+            url: parsed.rms?.Willie?.franquia?.url || "",
+            secret: parsed.rms?.Willie?.franquia?.secret || "",
+          },
+        },
       },
       appId: parsed.appId || "",
       appSecret: parsed.appSecret || "",
@@ -51,6 +108,18 @@ export function saveFeishuWebhooks(config: FeishuWebhookConfig): void {
   } catch {
     // ignore storage errors
   }
+}
+
+export function matchFeishuRmName(rm: string): FeishuRmName | null {
+  const norm = rm
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (norm.includes("assis")) return "Assis";
+  if (norm.includes("aurelio")) return "Aurélio";
+  if (norm.includes("sunny")) return "Sunny";
+  if (norm.includes("willie")) return "Willie";
+  return null;
 }
 
 export async function sendToFeishuWebhook(params: {

@@ -16,6 +16,7 @@ import {
 import {
   FeishuChannelId,
   loadFeishuWebhooks,
+  matchFeishuRmName,
   sendToFeishuWebhook,
 } from "@/lib/feishu-webhook";
 import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
@@ -101,6 +102,11 @@ function PivotPrintTable({
       {/* Print-ready table (clean white background + J&T crimson header matching corporate report) */}
       <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
         <div ref={setRefs} className="bg-white text-black min-w-[420px]">
+          {columnTitle !== "Tratativa" && (
+            <div className="bg-white px-3.5 py-2.5 text-sm font-extrabold text-neutral-900 border-b border-neutral-200">
+              {title.replace(/^\d+\.\s*/, "")}
+            </div>
+          )}
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className="bg-[#B8000F] text-white">
@@ -261,9 +267,13 @@ export function FeishuReportModal({
 
   if (!open) return null;
 
-  const defaultReportText = `Bom dia!\n\n${mentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? "Bom dia!" : hour < 18 ? "Boa tarde!" : "Boa noite!";
+
+  const defaultReportText = `${greeting}\n\n${mentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
     sheet === "Retidos" ? "retidos" : "sem movimentação"
-  } (${unit}): Em Base, Pedido sem prestação de conta e Expedido mas não chegou.\n\nSolicito que verifiquem esses casos e tomem as devidas providências com urgência.\n\n\nEm Base:\n\n\nPedido sem prestação de conta:\n\n\nExpedido mas não chegou:`;
+  } (${unit}): Em Base, Pedido sem prestação de conta e Expedido mas não chegou.\n\nSolicito que verifiquem esses casos e tomem as devidas providências com urgência.`;
 
   const reportText = customReportText ?? defaultReportText;
 
@@ -357,14 +367,58 @@ export function FeishuReportModal({
 
   const handleSendFeishuReport = async () => {
     const cfg = loadFeishuWebhooks();
-    const entry = cfg[targetChannel];
-    if (!entry?.url?.trim()) {
+    const unitKey: "base" | "franquia" =
+      unit.toLowerCase().includes("base") ? "base" : "franquia";
+
+    let targetEntries: Array<{ label: string; url: string; secret?: string }> =
+      [];
+
+    if (targetChannel === "teste") {
+      if (cfg.teste.url.trim()) {
+        targetEntries = [
+          {
+            label: "Grupo Teste",
+            url: cfg.teste.url,
+            secret: cfg.teste.secret,
+          },
+        ];
+      }
+    } else {
+      const matchedRm = rmFilter !== "Todos" ? matchFeishuRmName(rmFilter) : null;
+      if (matchedRm) {
+        const entry = cfg.rms[matchedRm][unitKey];
+        if (entry.url.trim()) {
+          targetEntries = [
+            {
+              label: `RM ${matchedRm} | ${unit}`,
+              url: entry.url,
+              secret: entry.secret,
+            },
+          ];
+        }
+      } else {
+        // Todos os RMs: envia para todos os RMs que tiverem webhook configurado para a unidade atual
+        for (const rmName of Object.keys(cfg.rms) as Array<keyof typeof cfg.rms>) {
+          const entry = cfg.rms[rmName][unitKey];
+          if (entry.url.trim()) {
+            targetEntries.push({
+              label: `RM ${rmName} | ${unit}`,
+              url: entry.url,
+              secret: entry.secret,
+            });
+          }
+        }
+      }
+    }
+
+    if (targetEntries.length === 0) {
       setWebhookModalOpen(true);
       onNotify(
-        `Configure a URL do Webhook (${targetChannel.toUpperCase()}) para disparar o reporte no Feishu.`
+        "Configure a URL do Webhook do grupo de destino antes de disparar."
       );
       return;
     }
+
     const textToSend = (customReportText ?? reportText).trim();
     if (!textToSend) return;
     setSendingFeishu(true);
@@ -385,27 +439,37 @@ export function FeishuReportModal({
         }
       }
 
-      const res = await sendToFeishuWebhook({
-        webhookUrl: entry.url,
-        secret: entry.secret,
-        title: `Reporte J&T • ${unit} • ${sheet}`,
-        text: textToSend,
-        images,
-        appId: cfg.appId,
-        appSecret: cfg.appSecret,
-      });
-      if (res.ok) {
+      let okCount = 0;
+      let lastError = "";
+      let lastImagesSent = 0;
+
+      for (const target of targetEntries) {
+        const res = await sendToFeishuWebhook({
+          webhookUrl: target.url,
+          secret: target.secret,
+          title: `Reporte J&T • ${unit} • Retidos • Sem movimentação`,
+          text: textToSend,
+          images,
+          appId: cfg.appId,
+          appSecret: cfg.appSecret,
+        });
+        if (res.ok) {
+          okCount += 1;
+          lastImagesSent = res.imagesSent ?? 0;
+        } else if (res.error) {
+          lastError = res.error;
+        }
+      }
+
+      if (okCount > 0) {
         setCopiedSteps((prev) => ({ ...prev, text: true }));
-        const imgNote =
-          res.imagesSent && res.imagesSent > 0
-            ? ` + ${res.imagesSent} prints`
-            : "";
+        const imgNote = lastImagesSent > 0 ? ` + ${lastImagesSent} prints` : "";
         onNotify(
-          `Reporte (${unit} • ${sheet}${imgNote}) enviado direto para o Feishu (${targetChannel.toUpperCase()})!`
+          `Reporte (${unit} • ${sheet}${imgNote}) enviado para ${okCount} grupo(s) no Feishu!`
         );
       } else {
         onNotify(
-          `Erro ao enviar ao Feishu: ${res.error || "verifique o Webhook"}`
+          `Erro ao enviar ao Feishu: ${lastError || "verifique o Webhook"}`
         );
       }
     } finally {
@@ -446,8 +510,7 @@ export function FeishuReportModal({
               align="right"
               options={[
                 { value: "teste", label: "Grupo Teste" },
-                { value: "base", label: "Grupo Base" },
-                { value: "franquia", label: "Grupo Franquia" },
+                { value: "rm_auto", label: "Grupo(s) do RM" },
               ]}
             />
             <button

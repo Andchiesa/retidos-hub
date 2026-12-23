@@ -136,6 +136,7 @@ export async function POST(request: Request) {
       .map((line) => [{ tag: "text", text: line || " " }]);
 
     for (const key of imageKeys) {
+      postContent.push([{ tag: "text", text: " " }]);
       postContent.push([{ tag: "img", image_key: key }]);
     }
 

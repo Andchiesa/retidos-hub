@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import { Check, Send, Settings2, ShieldCheck, X } from "lucide-react";
 import {
   EMPTY_WEBHOOK_CONFIG,
-  FeishuChannelId,
+  FEISHU_RMS,
+  FeishuRmName,
   FeishuWebhookConfig,
   loadFeishuWebhooks,
   saveFeishuWebhooks,
@@ -18,32 +19,6 @@ interface FeishuWebhookModalProps {
   onNotify: (msg: string) => void;
 }
 
-const CHANNELS: Array<{
-  id: FeishuChannelId;
-  title: string;
-  desc: string;
-  badge: string;
-}> = [
-  {
-    id: "teste",
-    title: "Grupo de Teste (Homologação)",
-    desc: "Recomendado para validar os disparos antes de enviar aos grupos oficiais",
-    badge: "Teste",
-  },
-  {
-    id: "base",
-    title: "Grupo Base",
-    desc: "Webhook do bot personalizado do grupo de Bases",
-    badge: "Base",
-  },
-  {
-    id: "franquia",
-    title: "Grupo Franquia",
-    desc: "Webhook do bot personalizado do grupo de Franquias",
-    badge: "Franquia",
-  },
-];
-
 export function FeishuWebhookModal({
   open,
   onClose,
@@ -51,7 +26,8 @@ export function FeishuWebhookModal({
   onNotify,
 }: FeishuWebhookModalProps) {
   const [config, setConfig] = useState<FeishuWebhookConfig>(EMPTY_WEBHOOK_CONFIG);
-  const [testing, setTesting] = useState<FeishuChannelId | null>(null);
+  const [activeRm, setActiveRm] = useState<FeishuRmName>("Willie");
+  const [testingKey, setTestingKey] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
     ok: boolean;
@@ -68,14 +44,24 @@ export function FeishuWebhookModal({
 
   if (!open) return null;
 
-  const updateField = (
-    id: FeishuChannelId,
+  const updateRmField = (
+    rm: FeishuRmName,
+    kind: "base" | "franquia",
     field: "url" | "secret",
     value: string
   ) => {
     setConfig((prev) => ({
       ...prev,
-      [id]: { ...prev[id], [field]: value },
+      rms: {
+        ...prev.rms,
+        [rm]: {
+          ...prev.rms[rm],
+          [kind]: {
+            ...prev.rms[rm][kind],
+            [field]: value,
+          },
+        },
+      },
     }));
   };
 
@@ -87,35 +73,46 @@ export function FeishuWebhookModal({
     setTimeout(() => setSaved(false), 1800);
   };
 
-  const handleTest = async (id: FeishuChannelId) => {
-    const entry = config[id];
-    if (!entry.url.trim()) {
-      onNotify("Cole a URL do Webhook antes de testar.");
+  const handleTest = async (
+    key: string,
+    label: string,
+    url: string,
+    secret?: string
+  ) => {
+    if (!url.trim()) {
+      setStatusMsg({
+        ok: false,
+        text: `Cole a URL do Webhook de "${label}" antes de testar.`,
+      });
       return;
     }
-    setTesting(id);
+    setTestingKey(key);
     setStatusMsg(null);
     const res = await sendToFeishuWebhook({
-      webhookUrl: entry.url,
-      secret: entry.secret,
+      webhookUrl: url,
+      secret,
       title: "J&T Express • Hub de Retidos",
-      text: `✅ Conexão de teste confirmada (${id.toUpperCase()})!\nO disparo automático pelo Web App está ativo e pronto para uso.`,
+      text: `✅ Conexão de teste confirmada (${label})!\nO disparo automático pelo Web App está ativo e pronto para uso.`,
     });
-    setTesting(null);
+    setTestingKey(null);
     if (res.ok) {
       saveFeishuWebhooks(config);
       onSaved?.(config);
       setStatusMsg({
         ok: true,
-        text: "Mensagem de teste enviada com sucesso no grupo do Feishu/Lark!",
+        text: `Mensagem de teste enviada com sucesso em "${label}"!`,
       });
-      onNotify("Mensagem de teste enviada no grupo do Feishu!");
+      onNotify(`Teste enviado em ${label}!`);
     } else {
-      const errText = `Falha no envio: ${res.error || "verifique a URL do Webhook"}`;
+      const errText = `Falha no envio (${label}): ${
+        res.error || "verifique a URL do Webhook"
+      }`;
       setStatusMsg({ ok: false, text: errText });
       onNotify(errText);
     }
   };
+
+  const rmEntry = config.rms[activeRm];
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-6">
@@ -131,7 +128,7 @@ export function FeishuWebhookModal({
                 Automação Feishu — Webhooks dos Grupos
               </h3>
               <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Configuração exclusiva do time de Qualidade para disparo em 1 clique
+                Configuração exclusiva do time de Qualidade (4 RMs × Bases e Franquias)
               </p>
             </div>
           </div>
@@ -168,47 +165,200 @@ export function FeishuWebhookModal({
             </div>
           )}
 
-          {CHANNELS.map((ch) => (
-            <div
-              key={ch.id}
-              className="rounded-2xl bg-neutral-50 dark:bg-[#191922] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3"
-            >
+          {/* Grupo de Teste */}
+          <div className="rounded-2xl bg-neutral-50 dark:bg-[#191922] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold">Grupo de Teste (Homologação)</p>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Valide os disparos antes de enviar aos grupos oficiais dos RMs
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={testingKey === "teste" || !config.teste.url.trim()}
+                onClick={() =>
+                  handleTest(
+                    "teste",
+                    "Grupo de Teste",
+                    config.teste.url,
+                    config.teste.secret
+                  )
+                }
+                className="pill-btn h-8 px-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[11px] font-bold disabled:opacity-40"
+              >
+                <Send className="h-3 w-3" />
+                {testingKey === "teste" ? "Enviando..." : "Testar"}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="url"
+                value={config.teste.url}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    teste: { ...prev.teste, url: e.target.value },
+                  }))
+                }
+                placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+              <input
+                type="password"
+                value={config.teste.secret || ""}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    teste: { ...prev.teste, secret: e.target.value },
+                  }))
+                }
+                placeholder="Secret (opcional)"
+                className="h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+            </div>
+          </div>
+
+          {/* Grupos por RM (Assis, Aurélio, Sunny, Willie) */}
+          <div className="rounded-2xl bg-neutral-50 dark:bg-[#191922] border border-black/[0.06] dark:border-white/[0.08] p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold">Grupos Oficiais por RM</p>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Cada RM possui 2 grupos: Bases e Franquias (recebem Retidos + Sem Mov)
+                </p>
+              </div>
+              <div className="inline-flex rounded-full bg-white dark:bg-[#121218] p-1 border border-black/[0.06] dark:border-white/[0.08]">
+                {FEISHU_RMS.map((rm) => {
+                  const hasAny =
+                    Boolean(config.rms[rm].base.url.trim()) ||
+                    Boolean(config.rms[rm].franquia.url.trim());
+                  return (
+                    <button
+                      key={rm}
+                      type="button"
+                      onClick={() => setActiveRm(rm)}
+                      className={`pill-btn px-3 py-1 text-[11px] font-bold gap-1.5 ${
+                        activeRm === rm
+                          ? "bg-[#E60012] text-white"
+                          : "text-neutral-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      {rm}
+                      {hasAny && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            activeRm === rm ? "bg-white" : "bg-emerald-500"
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* RM Bases */}
+            <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold">{ch.title}</p>
-                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {ch.desc}
-                  </p>
-                </div>
+                <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                  RM {activeRm} – Qualidade &amp; SAC | Bases
+                </p>
                 <button
                   type="button"
-                  disabled={testing === ch.id || !config[ch.id].url.trim()}
-                  onClick={() => handleTest(ch.id)}
-                  className="pill-btn h-8 px-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[11px] font-bold disabled:opacity-40"
+                  disabled={
+                    testingKey === `${activeRm}-base` ||
+                    !rmEntry.base.url.trim()
+                  }
+                  onClick={() =>
+                    handleTest(
+                      `${activeRm}-base`,
+                      `RM ${activeRm} | Bases`,
+                      rmEntry.base.url,
+                      rmEntry.base.secret
+                    )
+                  }
+                  className="pill-btn h-7 px-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[10px] font-bold disabled:opacity-40"
                 >
                   <Send className="h-3 w-3" />
-                  {testing === ch.id ? "Enviando..." : "Testar"}
+                  {testingKey === `${activeRm}-base` ? "..." : "Testar"}
                 </button>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="url"
-                  value={config[ch.id].url}
-                  onChange={(e) => updateField(ch.id, "url", e.target.value)}
+                  value={rmEntry.base.url}
+                  onChange={(e) =>
+                    updateRmField(activeRm, "base", "url", e.target.value)
+                  }
                   placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
                   className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
                 />
                 <input
                   type="password"
-                  value={config[ch.id].secret || ""}
-                  onChange={(e) => updateField(ch.id, "secret", e.target.value)}
+                  value={rmEntry.base.secret || ""}
+                  onChange={(e) =>
+                    updateRmField(activeRm, "base", "secret", e.target.value)
+                  }
                   placeholder="Secret (opcional)"
                   className="h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
                 />
               </div>
             </div>
-          ))}
+
+            {/* RM Franquias */}
+            <div className="space-y-2 pt-2 border-t border-black/[0.05] dark:border-white/[0.06]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                  RM {activeRm} – Qualidade &amp; SAC | Franquias
+                </p>
+                <button
+                  type="button"
+                  disabled={
+                    testingKey === `${activeRm}-franquia` ||
+                    !rmEntry.franquia.url.trim()
+                  }
+                  onClick={() =>
+                    handleTest(
+                      `${activeRm}-franquia`,
+                      `RM ${activeRm} | Franquias`,
+                      rmEntry.franquia.url,
+                      rmEntry.franquia.secret
+                    )
+                  }
+                  className="pill-btn h-7 px-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-[10px] font-bold disabled:opacity-40"
+                >
+                  <Send className="h-3 w-3" />
+                  {testingKey === `${activeRm}-franquia` ? "..." : "Testar"}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="url"
+                  value={rmEntry.franquia.url}
+                  onChange={(e) =>
+                    updateRmField(activeRm, "franquia", "url", e.target.value)
+                  }
+                  placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                  className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+                />
+                <input
+                  type="password"
+                  value={rmEntry.franquia.secret || ""}
+                  onChange={(e) =>
+                    updateRmField(
+                      activeRm,
+                      "franquia",
+                      "secret",
+                      e.target.value
+                    )
+                  }
+                  placeholder="Secret (opcional)"
+                  className="h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+                />
+              </div>
+            </div>
+          </div>
 
           {/* Feishu App Credentials for Image Upload (im:resource) */}
           <div className="rounded-2xl bg-[#FFF0F1]/60 dark:bg-[#E60012]/[0.07] border border-[#E60012]/20 p-4 space-y-3">
