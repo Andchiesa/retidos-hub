@@ -368,20 +368,48 @@ export function FeishuReportModal({
     const textToSend = (customReportText ?? reportText).trim();
     if (!textToSend) return;
     setSendingFeishu(true);
-    const res = await sendToFeishuWebhook({
-      webhookUrl: entry.url,
-      secret: entry.secret,
-      title: `Reporte J&T • ${unit} • ${sheet}`,
-      text: textToSend,
-    });
-    setSendingFeishu(false);
-    if (res.ok) {
-      setCopiedSteps((prev) => ({ ...prev, text: true }));
-      onNotify(
-        `Reporte (${unit} • ${sheet}) enviado direto para o Feishu (${targetChannel.toUpperCase()})!`
-      );
-    } else {
-      onNotify(`Erro ao enviar ao Feishu: ${res.error || "verifique o Webhook"}`);
+    try {
+      const images: string[] = [];
+      if (cfg.appId?.trim() && cfg.appSecret?.trim()) {
+        for (const el of tableRefs.current) {
+          if (!el) continue;
+          try {
+            const dataUrl = await toPng(el, {
+              pixelRatio: 1.5,
+              backgroundColor: "#ffffff",
+            });
+            images.push(dataUrl);
+          } catch {
+            // skip table if capture fails
+          }
+        }
+      }
+
+      const res = await sendToFeishuWebhook({
+        webhookUrl: entry.url,
+        secret: entry.secret,
+        title: `Reporte J&T • ${unit} • ${sheet}`,
+        text: textToSend,
+        images,
+        appId: cfg.appId,
+        appSecret: cfg.appSecret,
+      });
+      if (res.ok) {
+        setCopiedSteps((prev) => ({ ...prev, text: true }));
+        const imgNote =
+          res.imagesSent && res.imagesSent > 0
+            ? ` + ${res.imagesSent} prints`
+            : "";
+        onNotify(
+          `Reporte (${unit} • ${sheet}${imgNote}) enviado direto para o Feishu (${targetChannel.toUpperCase()})!`
+        );
+      } else {
+        onNotify(
+          `Erro ao enviar ao Feishu: ${res.error || "verifique o Webhook"}`
+        );
+      }
+    } finally {
+      setSendingFeishu(false);
     }
   };
 

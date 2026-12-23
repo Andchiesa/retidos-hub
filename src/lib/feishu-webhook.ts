@@ -5,7 +5,13 @@ export interface FeishuWebhookEntry {
   secret?: string;
 }
 
-export type FeishuWebhookConfig = Record<FeishuChannelId, FeishuWebhookEntry>;
+export interface FeishuWebhookConfig {
+  teste: FeishuWebhookEntry;
+  base: FeishuWebhookEntry;
+  franquia: FeishuWebhookEntry;
+  appId?: string;
+  appSecret?: string;
+}
 
 const STORAGE_KEY = "jt_feishu_webhooks_v1";
 
@@ -13,6 +19,8 @@ export const EMPTY_WEBHOOK_CONFIG: FeishuWebhookConfig = {
   teste: { url: "", secret: "" },
   base: { url: "", secret: "" },
   franquia: { url: "", secret: "" },
+  appId: "",
+  appSecret: "",
 };
 
 export function loadFeishuWebhooks(): FeishuWebhookConfig {
@@ -28,6 +36,8 @@ export function loadFeishuWebhooks(): FeishuWebhookConfig {
         url: parsed.franquia?.url || "",
         secret: parsed.franquia?.secret || "",
       },
+      appId: parsed.appId || "",
+      appSecret: parsed.appSecret || "",
     };
   } catch {
     return { ...EMPTY_WEBHOOK_CONFIG };
@@ -48,7 +58,10 @@ export async function sendToFeishuWebhook(params: {
   secret?: string;
   title?: string;
   text: string;
-}): Promise<{ ok: boolean; error?: string }> {
+  images?: string[];
+  appId?: string;
+  appSecret?: string;
+}): Promise<{ ok: boolean; imagesSent?: number; error?: string }> {
   const res = await fetch("/api/feishu/send", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -56,7 +69,12 @@ export async function sendToFeishuWebhook(params: {
   });
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
+    imagesSent?: number;
     error?: string;
   };
-  return { ok: Boolean(res.ok && data.ok), error: data.error };
+  return {
+    ok: Boolean(res.ok && data.ok),
+    imagesSent: data.imagesSent,
+    error: data.error,
+  };
 }

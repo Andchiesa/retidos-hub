@@ -7,6 +7,75 @@ const ALLOWED_PREFIXES = [
   "https://open.larkoffice.com/open-apis/bot/v2/hook/",
 ];
 
+function getApiBase(webhookUrl: string): string {
+  try {
+    const u = new URL(webhookUrl);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return "https://open.feishu.cn";
+  }
+}
+
+async function getTenantAccessToken(
+  apiBase: string,
+  appId: string,
+  appSecret: string
+): Promise<string> {
+  const res = await fetch(
+    `${apiBase}/open-apis/auth/v3/tenant_access_token/internal`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+    tenant_access_token?: string;
+  };
+  if (!res.ok || data.code !== 0 || !data.tenant_access_token) {
+    throw new Error(
+      data.msg || `Falha ao autenticar App Feishu (HTTP ${res.status})`
+    );
+  }
+  return data.tenant_access_token;
+}
+
+async function uploadImageToFeishu(
+  apiBase: string,
+  token: string,
+  dataUrl: string,
+  index: number
+): Promise<string> {
+  const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+  const buffer = Buffer.from(base64, "base64");
+  const form = new FormData();
+  form.append("image_type", "message");
+  form.append(
+    "image",
+    new Blob([buffer], { type: "image/png" }),
+    `reporte-${index + 1}.png`
+  );
+
+  const res = await fetch(`${apiBase}/open-apis/im/v1/images`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+    data?: { image_key?: string };
+  };
+  if (!res.ok || data.code !== 0 || !data.data?.image_key) {
+    throw new Error(
+      data.msg || `Falha ao subir imagem ${index + 1} (HTTP ${res.status})`
+    );
+  }
+  return data.data.image_key;
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
@@ -14,12 +83,22 @@ export async function POST(request: Request) {
       secret?: string;
       title?: string;
       text?: string;
+      images?: string[];
+      appId?: string;
+      appSecret?: string;
     };
 
     const webhookUrl = (body.webhookUrl || "").trim();
     const text = (body.text || "").trim();
     const title = (body.title || "").trim();
     const secret = (body.secret || "").trim();
+    const images = Array.isArray(body.images) ? body.images.slice(0, 6) : [];
+    const appId = (body.appId || process.env.FEISHU_APP_ID || "").trim();
+    const appSecret = (
+      body.appSecret ||
+      process.env.FEISHU_APP_SECRET ||
+      ""
+    ).trim();
 
     if (
       !webhookUrl ||
@@ -35,31 +114,48 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!text) {
+    if (!text && images.length === 0) {
       return NextResponse.json(
         { ok: false, error: "Mensagem vazia." },
         { status: 400 }
       );
     }
 
-    const payload: Record<string, unknown> = title
-      ? {
-          msg_type: "post",
-          content: {
-            post: {
-              zh_cn: {
-                title,
-                content: text
-                  .split("\n")
-                  .map((line) => [{ tag: "text", text: line || " " }]),
+    const imageKeys: string[] = [];
+    if (images.length > 0 && appId && appSecret) {
+      const apiBase = getApiBase(webhookUrl);
+      const token = await getTenantAccessToken(apiBase, appId, appSecret);
+      for (let i = 0; i < images.length; i++) {
+        const key = await uploadImageToFeishu(apiBase, token, images[i], i);
+        imageKeys.push(key);
+      }
+    }
+
+    const postContent: Array<Array<Record<string, string>>> = text
+      .split("\n")
+      .map((line) => [{ tag: "text", text: line || " " }]);
+
+    for (const key of imageKeys) {
+      postContent.push([{ tag: "img", image_key: key }]);
+    }
+
+    const payload: Record<string, unknown> =
+      title || imageKeys.length > 0
+        ? {
+            msg_type: "post",
+            content: {
+              post: {
+                zh_cn: {
+                  title: title || "Reporte J&T Express",
+                  content: postContent,
+                },
               },
             },
-          },
-        }
-      : {
-          msg_type: "text",
-          content: { text },
-        };
+          }
+        : {
+            msg_type: "text",
+            content: { text },
+          };
 
     if (secret) {
       const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -99,11 +195,12 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Erro interno ao enviar mensagem para o Feishu." },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: true, imagesSent: imageKeys.length });
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : "Erro interno ao enviar mensagem para o Feishu.";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }

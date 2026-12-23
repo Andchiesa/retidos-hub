@@ -209,6 +209,40 @@ export function FeishuWebhookModal({
               </div>
             </div>
           ))}
+
+          {/* Feishu App Credentials for Image Upload (im:resource) */}
+          <div className="rounded-2xl bg-[#FFF0F1]/60 dark:bg-[#E60012]/[0.07] border border-[#E60012]/20 p-4 space-y-3">
+            <div>
+              <p className="text-sm font-bold">
+                Credenciais do App Feishu (Envio dos 4 Prints)
+              </p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                Preencha o <strong>App ID</strong> e <strong>App Secret</strong>{" "}
+                do seu app publicado (com permissão <code>im:resource</code>)
+                para enviar texto + os 4 prints automaticamente em 1 clique.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={config.appId || ""}
+                onChange={(e) =>
+                  setConfig((prev) => ({ ...prev, appId: e.target.value }))
+                }
+                placeholder="App ID (ex.: cli_aba6a3226a785bc4)"
+                className="h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+              <input
+                type="password"
+                value={config.appSecret || ""}
+                onChange={(e) =>
+                  setConfig((prev) => ({ ...prev, appSecret: e.target.value }))
+                }
+                placeholder="App Secret"
+                className="h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Footer */}
