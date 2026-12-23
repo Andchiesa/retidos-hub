@@ -575,34 +575,28 @@ export function FeishuReportModal({
 
           {/* RM Filter */}
           {rms.length > 0 && (
-            <select
+            <PillDropdown
               value={rmFilter}
-              onChange={(e) => setRmFilter(e.target.value)}
-              className="h-8 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-semibold focus:outline-none"
-            >
-              <option value="Todos">RM: Todos</option>
-              {rms.map((rm) => (
-                <option key={rm} value={rm}>
-                  RM: {rm}
-                </option>
-              ))}
-            </select>
+              onChange={setRmFilter}
+              prefix="RM:"
+              options={[
+                { value: "Todos", label: "Todos" },
+                ...rms.map((rm) => ({ value: rm, label: rm })),
+              ]}
+            />
           )}
 
           {/* UF Filter */}
           {ufs.length > 0 && (
-            <select
+            <PillDropdown
               value={ufFilter}
-              onChange={(e) => setUfFilter(e.target.value)}
-              className="h-8 rounded-full bg-white dark:bg-[#1E1E28] border border-black/[0.08] dark:border-white/10 px-3 text-xs font-semibold focus:outline-none"
-            >
-              <option value="Todos">UF: Todas</option>
-              {ufs.map((uf) => (
-                <option key={uf} value={uf}>
-                  UF: {uf}
-                </option>
-              ))}
-            </select>
+              onChange={setUfFilter}
+              prefix="UF:"
+              options={[
+                { value: "Todos", label: "Todas" },
+                ...ufs.map((uf) => ({ value: uf, label: uf })),
+              ]}
+            />
           )}
 
           <span className="ml-auto text-xs font-mono font-semibold text-[#E60012]">

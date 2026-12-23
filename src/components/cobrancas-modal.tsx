@@ -36,6 +36,7 @@ import {
   matchTemplateForTratativa,
 } from "@/data/collection-templates";
 import { useLanguage } from "@/lib/i18n";
+import { PillDropdown } from "@/components/pill-dropdown";
 
 interface CobrancasModalProps {
   open: boolean;
@@ -719,10 +720,10 @@ export function CobrancasModal({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <select
+                      <PillDropdown
                         value={selectedTpl}
-                        onChange={(e) => {
-                          const nextTpl = e.target.value;
+                        align="right"
+                        onChange={(nextTpl) => {
                           setTemplateOverrides((prev) => ({
                             ...prev,
                             [g.base]: nextTpl,
@@ -734,14 +735,11 @@ export function CobrancasModal({
                             return copy;
                           });
                         }}
-                        className="h-9 max-w-[200px] rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-[11px] font-semibold focus:outline-none"
-                      >
-                        {COLLECTION_TEMPLATES.map((tpl) => (
-                          <option key={tpl.id} value={tpl.id}>
-                            {tpl.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={COLLECTION_TEMPLATES.map((tpl) => ({
+                          value: tpl.id,
+                          label: tpl.label,
+                        }))}
+                      />
 
                       <button
                         type="button"

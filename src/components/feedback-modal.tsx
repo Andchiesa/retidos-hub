@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, MessageSquarePlus, Send, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { AuthUser } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
+import { PillDropdown } from "@/components/pill-dropdown";
 
 export interface FeedbackItem {
   id: string;
@@ -363,20 +364,27 @@ export function FeedbackModal({
                         }
                         className="flex-1 min-w-[180px] h-8 rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-1 focus:ring-[#E60012]"
                       />
-                      <select
+                      <PillDropdown<FeedbackItem["status"]>
                         value={statusDrafts[item.id] ?? item.status}
-                        onChange={(e) =>
+                        align="right"
+                        onChange={(val) =>
                           setStatusDrafts((prev) => ({
                             ...prev,
-                            [item.id]: e.target.value as FeedbackItem["status"],
+                            [item.id]: val,
                           }))
                         }
-                        className="h-8 rounded-full bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-2.5 text-[11px] font-semibold"
-                      >
-                        <option value="aberto">{isZh ? "待处理" : "Aberto"}</option>
-                        <option value="em_analise">{isZh ? "评估中" : "Em análise"}</option>
-                        <option value="concluido">{isZh ? "已完成" : "Concluído"}</option>
-                      </select>
+                        options={[
+                          { value: "aberto", label: isZh ? "待处理" : "Aberto" },
+                          {
+                            value: "em_analise",
+                            label: isZh ? "评估中" : "Em análise",
+                          },
+                          {
+                            value: "concluido",
+                            label: isZh ? "已完成" : "Concluído",
+                          },
+                        ]}
+                      />
                       <button
                         type="button"
                         onClick={() => handleAdminReply(item)}
