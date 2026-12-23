@@ -19,6 +19,7 @@ import {
   sendToFeishuWebhook,
 } from "@/lib/feishu-webhook";
 import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
+import { PillDropdown } from "@/components/pill-dropdown";
 import {
   CRITICAL_TRATATIVAS,
   groupByBaseForTratativa,
@@ -409,18 +410,18 @@ export function FeishuReportModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <PillDropdown<FeishuChannelId>
               value={targetChannel}
-              onChange={(e) =>
-                setTargetChannel(e.target.value as FeishuChannelId)
-              }
+              onChange={setTargetChannel}
+              prefix="Feishu:"
               title="Grupo de destino do disparo no Feishu"
-              className="h-9 rounded-full bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 px-3 text-[11px] font-bold focus:outline-none"
-            >
-              <option value="teste">Feishu: Grupo Teste</option>
-              <option value="base">Feishu: Grupo Base</option>
-              <option value="franquia">Feishu: Grupo Franquia</option>
-            </select>
+              align="right"
+              options={[
+                { value: "teste", label: "Grupo Teste" },
+                { value: "base", label: "Grupo Base" },
+                { value: "franquia", label: "Grupo Franquia" },
+              ]}
+            />
             <button
               type="button"
               onClick={() => setWebhookModalOpen(true)}
