@@ -14,8 +14,6 @@ import {
   GitCompare,
   Pencil,
   Search,
-  Send,
-  Settings2,
   X,
 } from "lucide-react";
 import { AuthUser } from "@/lib/auth";
@@ -26,12 +24,6 @@ import {
   JmsRecord,
   parseJmsFile,
 } from "@/lib/jms-matcher";
-import {
-  FeishuChannelId,
-  loadFeishuWebhooks,
-  sendToFeishuWebhook,
-} from "@/lib/feishu-webhook";
-import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
 import { createClient } from "@/lib/supabase/client";
 import { formatBRL } from "@/data/mock-dashboard";
 import {
@@ -144,9 +136,6 @@ export function CobrancasModal({
   );
   const [expandedBase, setExpandedBase] = useState<string | null>(null);
   const [doneBases, setDoneBases] = useState<Record<string, boolean>>({});
-  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
-  const [targetChannel, setTargetChannel] = useState<FeishuChannelId>("teste");
-  const [sendingBase, setSendingBase] = useState<string | null>(null);
 
   const handleUploadJmsHere = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -440,42 +429,8 @@ export function CobrancasModal({
   const totalBases = baseGroups.length;
   const totalDone = baseGroups.filter((g) => doneBases[g.base]).length;
 
-  const handleSendFeishu = async (g: BaseGroup) => {
-    const cfg = loadFeishuWebhooks();
-    const entry = cfg[targetChannel];
-    if (!entry?.url?.trim()) {
-      setWebhookModalOpen(true);
-      onNotify(
-        `Configure a URL do Webhook (${targetChannel.toUpperCase()}) para enviar direto ao Feishu.`
-      );
-      return;
-    }
-    const msg = getActiveMessageForGroup(g);
-    setSendingBase(g.base);
-    const res = await sendToFeishuWebhook({
-      webhookUrl: entry.url,
-      secret: entry.secret,
-      title: `Cobrança • ${g.base} (${g.qtd} ${g.qtd === 1 ? "pacote" : "pacotes"})`,
-      text: msg,
-    });
-    setSendingBase(null);
-    if (res.ok) {
-      setDoneBases((prev) => ({ ...prev, [g.base]: true }));
-      onNotify(
-        `Cobrança de ${g.base} enviada direto para o Feishu (${targetChannel.toUpperCase()})!`
-      );
-    } else {
-      onNotify(`Erro ao enviar ao Feishu: ${res.error || "tente novamente"}`);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-6">
-      <FeishuWebhookModal
-        open={webhookModalOpen}
-        onClose={() => setWebhookModalOpen(false)}
-        onNotify={onNotify}
-      />
       <div className="w-full max-w-5xl max-h-[90vh] rounded-[28px] bg-white dark:bg-[#121218] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08]">
@@ -563,27 +518,6 @@ export function CobrancasModal({
                 </button>
               </>
             )}
-            <select
-              value={targetChannel}
-              onChange={(e) =>
-                setTargetChannel(e.target.value as FeishuChannelId)
-              }
-              title="Grupo de destino do disparo automático no Feishu"
-              className="h-9 rounded-full bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 px-3 text-[11px] font-bold focus:outline-none"
-            >
-              <option value="teste">Feishu: Grupo Teste</option>
-              <option value="base">Feishu: Grupo Base</option>
-              <option value="franquia">Feishu: Grupo Franquia</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => setWebhookModalOpen(true)}
-              title="Configurar Webhooks dos grupos do Feishu"
-              className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              Webhooks
-            </button>
             <button
               type="button"
               onClick={onClose}
@@ -823,16 +757,6 @@ export function CobrancasModal({
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
                         Editar
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={sendingBase === g.base}
-                        onClick={() => handleSendFeishu(g)}
-                        className="pill-btn h-9 px-3.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 hover:bg-[#E60012] dark:hover:bg-[#E60012] dark:hover:text-white text-xs font-bold transition disabled:opacity-50"
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                        {sendingBase === g.base ? "Enviando..." : "Enviar Feishu"}
                       </button>
 
                       <button

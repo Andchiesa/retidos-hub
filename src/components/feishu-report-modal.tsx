@@ -10,8 +10,15 @@ import {
   Pencil,
   RotateCcw,
   Send,
+  Settings2,
   X,
 } from "lucide-react";
+import {
+  FeishuChannelId,
+  loadFeishuWebhooks,
+  sendToFeishuWebhook,
+} from "@/lib/feishu-webhook";
+import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
 import {
   CRITICAL_TRATATIVAS,
   groupByBaseForTratativa,
@@ -179,6 +186,9 @@ export function FeishuReportModal({
   const [customReportText, setCustomReportText] = useState<string | null>(null);
   const [draftReportText, setDraftReportText] = useState("");
   const [copiedSteps, setCopiedSteps] = useState<Record<string, boolean>>({});
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const [targetChannel, setTargetChannel] = useState<FeishuChannelId>("teste");
+  const [sendingFeishu, setSendingFeishu] = useState(false);
   const tableRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
 
   useEffect(() => {
@@ -344,8 +354,43 @@ export function FeishuReportModal({
     }
   };
 
+  const handleSendFeishuReport = async () => {
+    const cfg = loadFeishuWebhooks();
+    const entry = cfg[targetChannel];
+    if (!entry?.url?.trim()) {
+      setWebhookModalOpen(true);
+      onNotify(
+        `Configure a URL do Webhook (${targetChannel.toUpperCase()}) para disparar o reporte no Feishu.`
+      );
+      return;
+    }
+    const textToSend = (customReportText ?? reportText).trim();
+    if (!textToSend) return;
+    setSendingFeishu(true);
+    const res = await sendToFeishuWebhook({
+      webhookUrl: entry.url,
+      secret: entry.secret,
+      title: `Reporte J&T • ${unit} • ${sheet}`,
+      text: textToSend,
+    });
+    setSendingFeishu(false);
+    if (res.ok) {
+      setCopiedSteps((prev) => ({ ...prev, text: true }));
+      onNotify(
+        `Reporte (${unit} • ${sheet}) enviado direto para o Feishu (${targetChannel.toUpperCase()})!`
+      );
+    } else {
+      onNotify(`Erro ao enviar ao Feishu: ${res.error || "verifique o Webhook"}`);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-6">
+      <FeishuWebhookModal
+        open={webhookModalOpen}
+        onClose={() => setWebhookModalOpen(false)}
+        onNotify={onNotify}
+      />
       <div className="w-full max-w-6xl max-h-[92vh] rounded-[28px] bg-white dark:bg-[#121218] border border-black/10 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08]">
@@ -363,14 +408,46 @@ export function FeishuReportModal({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="pill-btn h-9 w-9 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-600 dark:text-neutral-300 hover:bg-[#E60012] hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={targetChannel}
+              onChange={(e) =>
+                setTargetChannel(e.target.value as FeishuChannelId)
+              }
+              title="Grupo de destino do disparo no Feishu"
+              className="h-9 rounded-full bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 px-3 text-[11px] font-bold focus:outline-none"
+            >
+              <option value="teste">Feishu: Grupo Teste</option>
+              <option value="base">Feishu: Grupo Base</option>
+              <option value="franquia">Feishu: Grupo Franquia</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setWebhookModalOpen(true)}
+              title="Configurar Webhooks dos grupos do Feishu"
+              className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Webhooks
+            </button>
+            <button
+              type="button"
+              disabled={sendingFeishu}
+              onClick={handleSendFeishuReport}
+              className="pill-btn h-9 px-4 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-bold shadow-crimson-glow disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendingFeishu ? "Enviando..." : "Enviar Feishu"}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar"
+              className="pill-btn h-9 w-9 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-600 dark:text-neutral-300 hover:bg-[#E60012] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* 4-Report Quick Flow Bar */}
