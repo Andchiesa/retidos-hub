@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 const ALLOWED_PREFIXES = [
   "https://open.feishu.cn/open-apis/bot/v2/hook/",
   "https://open.larksuite.com/open-apis/bot/v2/hook/",
+  "https://open.larkoffice.com/open-apis/bot/v2/hook/",
 ];
 
 export async function POST(request: Request) {

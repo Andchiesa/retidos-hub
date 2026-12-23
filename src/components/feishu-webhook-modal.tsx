@@ -53,11 +53,16 @@ export function FeishuWebhookModal({
   const [config, setConfig] = useState<FeishuWebhookConfig>(EMPTY_WEBHOOK_CONFIG);
   const [testing, setTesting] = useState<FeishuChannelId | null>(null);
   const [saved, setSaved] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (open) {
       setConfig(loadFeishuWebhooks());
       setSaved(false);
+      setStatusMsg(null);
     }
   }, [open]);
 
@@ -89,6 +94,7 @@ export function FeishuWebhookModal({
       return;
     }
     setTesting(id);
+    setStatusMsg(null);
     const res = await sendToFeishuWebhook({
       webhookUrl: entry.url,
       secret: entry.secret,
@@ -99,9 +105,15 @@ export function FeishuWebhookModal({
     if (res.ok) {
       saveFeishuWebhooks(config);
       onSaved?.(config);
+      setStatusMsg({
+        ok: true,
+        text: "Mensagem de teste enviada com sucesso no grupo do Feishu/Lark!",
+      });
       onNotify("Mensagem de teste enviada no grupo do Feishu!");
     } else {
-      onNotify(`Falha no envio: ${res.error || "verifique a URL do Webhook"}`);
+      const errText = `Falha no envio: ${res.error || "verifique a URL do Webhook"}`;
+      setStatusMsg({ ok: false, text: errText });
+      onNotify(errText);
     }
   };
 
@@ -139,10 +151,22 @@ export function FeishuWebhookModal({
             <p>
               As URLs ficam salvas apenas no seu navegador e o envio passa pelo
               nosso servidor seguro. Aceita links oficiais{" "}
-              <code>open.feishu.cn/open-apis/bot/v2/hook/...</code> ou{" "}
-              <code>open.larksuite.com/...</code>.
+              <code>open.feishu.cn</code>, <code>open.larksuite.com</code> e{" "}
+              <code>open.larkoffice.com</code>.
             </p>
           </div>
+
+          {statusMsg && (
+            <div
+              className={`rounded-2xl px-4 py-3 text-xs font-semibold border ${
+                statusMsg.ok
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  : "bg-[#E60012]/10 border-[#E60012]/30 text-[#E60012]"
+              }`}
+            >
+              {statusMsg.text}
+            </div>
+          )}
 
           {CHANNELS.map((ch) => (
             <div
