@@ -128,6 +128,7 @@ export async function sendToFeishuWebhook(params: {
   title?: string;
   text: string;
   images?: string[];
+  mentionUsers?: Array<{ name: string; email: string }>;
   appId?: string;
   appSecret?: string;
 }): Promise<{ ok: boolean; imagesSent?: number; error?: string }> {

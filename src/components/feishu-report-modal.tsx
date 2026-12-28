@@ -31,6 +31,29 @@ import {
 } from "@/lib/excel-parser";
 import { formatBRL, RESPONSAVEIS_FEISHU } from "@/data/mock-dashboard";
 
+const REPORT_MENTION_USERS: Array<{ name: string; email: string }> = [
+  {
+    name: "Bruno Sotelo de Souza Henrique",
+    email: "bruno.sotelo@jtexpress.com.br",
+  },
+  {
+    name: "ANA CAROLINA DE ALMEIDA GOMES",
+    email: "ana.carolina.dealmeida@jtexpress.com.br",
+  },
+  {
+    name: "DEBORA DOS SANTOS PEREIRA",
+    email: "debora.santos.pereira@jtexpress.com.br",
+  },
+  {
+    name: "VANESA MATIAS DE CARVALHO",
+    email: "vanesa.carvalho@jtexpress.com.br",
+  },
+  {
+    name: "Eduardo dos Santos Costa",
+    email: "eduardo_santos@jtexpress.com.br",
+  },
+];
+
 interface FeishuReportModalProps {
   open: boolean;
   onClose: () => void;
@@ -450,6 +473,7 @@ export function FeishuReportModal({
           title: `Reporte J&T • ${unit} • Retidos • Sem movimentação`,
           text: textToSend,
           images,
+          mentionUsers: REPORT_MENTION_USERS,
           appId: cfg.appId,
           appSecret: cfg.appSecret,
         });

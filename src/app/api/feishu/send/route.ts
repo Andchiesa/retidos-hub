@@ -76,6 +76,42 @@ async function uploadImageToFeishu(
   return data.data.image_key;
 }
 
+async function resolveOpenIdsByEmail(
+  apiBase: string,
+  token: string,
+  emails: string[]
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (emails.length === 0) return map;
+  try {
+    const res = await fetch(
+      `${apiBase}/open-apis/contact/v3/users/batch_get_id?user_id_type=open_id`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ emails }),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      code?: number;
+      data?: { user_list?: Array<{ email?: string; user_id?: string }> };
+    };
+    if (res.ok && data.code === 0 && Array.isArray(data.data?.user_list)) {
+      for (const u of data.data.user_list) {
+        if (u.email && u.user_id) {
+          map.set(u.email.toLowerCase(), u.user_id);
+        }
+      }
+    }
+  } catch {
+    // non-fatal: fall back to plain @text
+  }
+  return map;
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
@@ -84,6 +120,7 @@ export async function POST(request: Request) {
       title?: string;
       text?: string;
       images?: string[];
+      mentionUsers?: Array<{ name: string; email: string }>;
       appId?: string;
       appSecret?: string;
     };
@@ -93,6 +130,9 @@ export async function POST(request: Request) {
     const title = (body.title || "").trim();
     const secret = (body.secret || "").trim();
     const images = Array.isArray(body.images) ? body.images.slice(0, 6) : [];
+    const mentionUsers = Array.isArray(body.mentionUsers)
+      ? body.mentionUsers.filter((u) => u?.name && u?.email)
+      : [];
     const appId = (body.appId || process.env.FEISHU_APP_ID || "").trim();
     const appSecret = (
       body.appSecret ||
@@ -122,9 +162,17 @@ export async function POST(request: Request) {
     }
 
     const imageKeys: string[] = [];
-    if (images.length > 0 && appId && appSecret) {
+    let openIdMap = new Map<string, string>();
+    if ((images.length > 0 || mentionUsers.length > 0) && appId && appSecret) {
       const apiBase = getApiBase(webhookUrl);
       const token = await getTenantAccessToken(apiBase, appId, appSecret);
+      if (mentionUsers.length > 0) {
+        openIdMap = await resolveOpenIdsByEmail(
+          apiBase,
+          token,
+          mentionUsers.map((u) => u.email)
+        );
+      }
       for (let i = 0; i < images.length; i++) {
         const key = await uploadImageToFeishu(apiBase, token, images[i], i);
         imageKeys.push(key);
@@ -133,7 +181,28 @@ export async function POST(request: Request) {
 
     const postContent: Array<Array<Record<string, string>>> = text
       .split("\n")
-      .map((line) => [{ tag: "text", text: line || " " }]);
+      .map((line) => {
+        if (
+          openIdMap.size > 0 &&
+          mentionUsers.some((u) =>
+            line.toLowerCase().includes(`@${u.name.toLowerCase()}`)
+          )
+        ) {
+          const nodes: Array<Record<string, string>> = [];
+          for (const u of mentionUsers) {
+            if (!line.toLowerCase().includes(`@${u.name.toLowerCase()}`)) continue;
+            const oid = openIdMap.get(u.email.toLowerCase());
+            if (oid) {
+              nodes.push({ tag: "at", user_id: oid, user_name: u.name });
+              nodes.push({ tag: "text", text: " " });
+            } else {
+              nodes.push({ tag: "text", text: `@${u.name} ` });
+            }
+          }
+          if (nodes.length > 0) return nodes;
+        }
+        return [{ tag: "text", text: line || " " }];
+      });
 
     for (const key of imageKeys) {
       postContent.push([{ tag: "text", text: " " }]);
