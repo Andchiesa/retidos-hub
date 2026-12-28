@@ -140,15 +140,28 @@ export async function POST(request: Request) {
       ""
     ).trim();
 
-    if (
-      !webhookUrl ||
-      !ALLOWED_PREFIXES.some((prefix) => webhookUrl.startsWith(prefix))
-    ) {
+    const isChatId = /^oc_[a-zA-Z0-9]+$/.test(webhookUrl);
+    const isWebhookUrl = ALLOWED_PREFIXES.some((prefix) =>
+      webhookUrl.startsWith(prefix)
+    );
+
+    if (!webhookUrl || (!isWebhookUrl && !isChatId)) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "URL de Webhook inválida. Use o link oficial do Bot Personalizado do Feishu/Lark.",
+            "Destino inválido. Cole a URL oficial do Webhook (https://open.feishu.cn/...) ou o ID do chat do grupo (oc_...).",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (isChatId && (!appId || !appSecret)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Para enviar via ID do chat (oc_...), preencha o App ID e App Secret do seu App Feishu.",
         },
         { status: 400 }
       );
@@ -163,18 +176,24 @@ export async function POST(request: Request) {
 
     const imageKeys: string[] = [];
     let openIdMap = new Map<string, string>();
-    if ((images.length > 0 || mentionUsers.length > 0) && appId && appSecret) {
-      const apiBase = getApiBase(webhookUrl);
-      const token = await getTenantAccessToken(apiBase, appId, appSecret);
+    let cachedToken = "";
+    const apiBase = isWebhookUrl ? getApiBase(webhookUrl) : "https://open.feishu.cn";
+
+    if (
+      (isChatId || images.length > 0 || mentionUsers.length > 0) &&
+      appId &&
+      appSecret
+    ) {
+      cachedToken = await getTenantAccessToken(apiBase, appId, appSecret);
       if (mentionUsers.length > 0) {
         openIdMap = await resolveOpenIdsByEmail(
           apiBase,
-          token,
+          cachedToken,
           mentionUsers.map((u) => u.email)
         );
       }
       for (let i = 0; i < images.length; i++) {
-        const key = await uploadImageToFeishu(apiBase, token, images[i], i);
+        const key = await uploadImageToFeishu(apiBase, cachedToken, images[i], i);
         imageKeys.push(key);
       }
     }
@@ -207,6 +226,51 @@ export async function POST(request: Request) {
     for (const key of imageKeys) {
       postContent.push([{ tag: "text", text: " " }]);
       postContent.push([{ tag: "img", image_key: key }]);
+    }
+
+    if (isChatId) {
+      const imRes = await fetch(
+        `${apiBase}/open-apis/im/v1/messages?receive_id_type=chat_id`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${cachedToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            receive_id: webhookUrl,
+            msg_type: "post",
+            content: JSON.stringify({
+              zh_cn: {
+                title: title || "Reporte J&T Express",
+                content: postContent,
+              },
+            }),
+          }),
+        }
+      );
+
+      const imData = (await imRes.json().catch(() => ({}))) as {
+        code?: number;
+        msg?: string;
+      };
+      if (!imRes.ok || imData.code !== 0) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              imData.msg ||
+              `Feishu IM API retornou status ${imRes.status} (verifique se o bot está no grupo e a permissão im:message:send_as_bot está publicada)`,
+          },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        imagesSent: imageKeys.length,
+        mentionsResolved: openIdMap.size,
+      });
     }
 
     const payload: Record<string, unknown> =

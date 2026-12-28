@@ -91,6 +91,8 @@ export function FeishuWebhookModal({
     const res = await sendToFeishuWebhook({
       webhookUrl: url,
       secret,
+      appId: config.appId,
+      appSecret: config.appSecret,
       title: "J&T Express • Hub de Retidos",
       text: `✅ Conexão de teste confirmada (${label})!\nO disparo automático pelo Web App está ativo e pronto para uso.`,
     });
@@ -146,10 +148,11 @@ export function FeishuWebhookModal({
           <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-500/20 px-4 py-3 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
             <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <p>
-              As URLs ficam salvas apenas no seu navegador e o envio passa pelo
-              nosso servidor seguro. Aceita links oficiais{" "}
-              <code>open.feishu.cn</code>, <code>open.larksuite.com</code> e{" "}
-              <code>open.larkoffice.com</code>.
+              As URLs ou <strong>IDs de chat (<code>oc_...</code>)</strong> ficam
+              salvos no seu navegador e o envio passa pelo nosso servidor seguro.
+              Aceita <code>https://open.feishu.cn/...</code>,{" "}
+              <code>open.larksuite.com</code>, <code>open.larkoffice.com</code>{" "}
+              ou <code>oc_...</code> (App Bot).
             </p>
           </div>
 
@@ -193,7 +196,7 @@ export function FeishuWebhookModal({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
-                type="url"
+                type="text"
                 value={config.teste.url}
                 onChange={(e) =>
                   setConfig((prev) => ({
@@ -201,7 +204,7 @@ export function FeishuWebhookModal({
                     teste: { ...prev.teste, url: e.target.value },
                   }))
                 }
-                placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                placeholder="URL do Webhook (https://...) ou ID do chat (oc_...)"
                 className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
               />
               <input
@@ -286,12 +289,12 @@ export function FeishuWebhookModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={rmEntry.base.url}
                   onChange={(e) =>
                     updateRmField(activeRm, "base", "url", e.target.value)
                   }
-                  placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                  placeholder="URL do Webhook (https://...) ou ID do chat (oc_...)"
                   className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
                 />
                 <input
@@ -334,12 +337,12 @@ export function FeishuWebhookModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={rmEntry.franquia.url}
                   onChange={(e) =>
                     updateRmField(activeRm, "franquia", "url", e.target.value)
                   }
-                  placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+                  placeholder="URL do Webhook (https://...) ou ID do chat (oc_...)"
                   className="sm:col-span-2 h-9 rounded-xl bg-white dark:bg-[#121218] border border-black/[0.08] dark:border-white/10 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E60012]/30"
                 />
                 <input
