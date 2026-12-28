@@ -55,6 +55,7 @@ import { RmConfigModal } from "@/components/rm-config-modal";
 import { SmartConsultantModal } from "@/components/smart-consultant-modal";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TipsCarousel } from "@/components/tips-carousel";
+import { createClient } from "@/lib/supabase/client";
 import {
   AuthUser,
   getCurrentUser,
@@ -183,9 +184,38 @@ export default function DashboardPage() {
           const savedCustom = localStorage.getItem(
             `jt_hub_custom_rms_${current.username}`
           );
+          let localCustom: string[] = [];
           if (savedCustom) {
             const parsedCustom = JSON.parse(savedCustom);
-            if (Array.isArray(parsedCustom)) setCustomRms(parsedCustom);
+            if (Array.isArray(parsedCustom)) localCustom = parsedCustom;
+          }
+          setCustomRms(localCustom);
+          // Sync custom RMs from cloud account so mobile & desktop stay in sync
+          const sb = createClient();
+          if (sb && process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+            sb.auth.getUser().then(({ data }) => {
+              const cloudRms = data?.user?.user_metadata?.custom_rms;
+              if (Array.isArray(cloudRms)) {
+                const merged = Array.from(
+                  new Set([
+                    ...cloudRms.filter(
+                      (r): r is string =>
+                        typeof r === "string" && r.trim().length > 0 && r.trim() !== "-"
+                    ),
+                    ...localCustom,
+                  ])
+                );
+                setCustomRms(merged);
+                try {
+                  localStorage.setItem(
+                    `jt_hub_custom_rms_${current.username}`,
+                    JSON.stringify(merged)
+                  );
+                } catch {
+                  // ignore
+                }
+              }
+            });
           }
           const confirmed = sessionStorage.getItem(
             `jt_hub_rm_confirmed_${current.username}`
@@ -202,11 +232,11 @@ export default function DashboardPage() {
   }, [router]);
 
   const availableRms = useMemo(() => {
-    const merged = new Set<string>([
-      ...DEFAULT_RMS,
-      ...customRms,
-      ...(workbookData?.rms || []),
-    ]);
+    const merged = new Set<string>(
+      [...DEFAULT_RMS, ...customRms, ...(workbookData?.rms || [])]
+        .map((r) => r.trim())
+        .filter((r) => r.length > 0 && r !== "-" && r !== "—")
+    );
     return Array.from(merged).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [workbookData, customRms]);
 
@@ -221,13 +251,48 @@ export default function DashboardPage() {
     }
   };
 
+  const persistCustomRms = (next: string[]) => {
+    if (user) {
+      try {
+        localStorage.setItem(
+          `jt_hub_custom_rms_${user.username}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // ignore
+      }
+      const sb = createClient();
+      if (sb && process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+        sb.auth.updateUser({ data: { custom_rms: next } }).catch(() => {});
+      }
+    }
+  };
+
   const handleAddCustomRm = (rm: string) => {
+    const cleaned = rm.trim();
+    if (!cleaned || cleaned === "-") return;
     setCustomRms((prev) => {
-      const next = prev.includes(rm) ? prev : [...prev, rm];
+      const next = prev.includes(cleaned) ? prev : [...prev, cleaned];
+      persistCustomRms(next);
+      return next;
+    });
+    if (!selectedRms.includes(cleaned)) {
+      toggleRm(cleaned);
+    }
+  };
+
+  const handleRemoveCustomRm = (rm: string) => {
+    setCustomRms((prev) => {
+      const next = prev.filter((item) => item !== rm);
+      persistCustomRms(next);
+      return next;
+    });
+    setSelectedRms((prev) => {
+      const next = prev.filter((item) => item !== rm);
       if (user) {
         try {
           localStorage.setItem(
-            `jt_hub_custom_rms_${user.username}`,
+            `jt_hub_rms_${user.username}`,
             JSON.stringify(next)
           );
         } catch {
@@ -236,9 +301,6 @@ export default function DashboardPage() {
       }
       return next;
     });
-    if (!selectedRms.includes(rm)) {
-      toggleRm(rm);
-    }
   };
 
   const toggleRm = (rm: string) => {
@@ -701,10 +763,12 @@ export default function DashboardPage() {
         onClose={handleCloseRmModal}
         userName={user.displayName}
         availableRms={availableRms}
+        customRms={customRms}
         selectedRms={selectedRms}
         onToggleRm={toggleRm}
         onClearRms={clearSelectedRms}
         onAddCustomRm={handleAddCustomRm}
+        onRemoveCustomRm={handleRemoveCustomRm}
       />
 
       {/* JMS Cross-Reference Modal */}

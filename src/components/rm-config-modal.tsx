@@ -9,10 +9,12 @@ interface RmConfigModalProps {
   onClose: () => void;
   userName: string;
   availableRms: string[];
+  customRms: string[];
   selectedRms: string[];
   onToggleRm: (rm: string) => void;
   onClearRms: () => void;
   onAddCustomRm: (rm: string) => void;
+  onRemoveCustomRm: (rm: string) => void;
 }
 
 export function RmConfigModal({
@@ -20,10 +22,12 @@ export function RmConfigModal({
   onClose,
   userName,
   availableRms,
+  customRms,
   selectedRms,
   onToggleRm,
   onClearRms,
   onAddCustomRm,
+  onRemoveCustomRm,
 }: RmConfigModalProps) {
   const { lang } = useLanguage();
   const isZh = lang === "zh";
@@ -97,20 +101,43 @@ export function RmConfigModal({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
             {availableRms.map((rm) => {
               const active = selectedRms.includes(rm);
+              const isCustom = customRms.includes(rm);
               return (
-                <button
+                <div
                   key={rm}
-                  type="button"
-                  onClick={() => onToggleRm(rm)}
-                  className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-semibold border transition text-left ${
+                  className={`flex items-center justify-between gap-1 rounded-2xl border transition ${
                     active
                       ? "bg-[#E60012] border-[#E60012] text-white shadow-sm"
                       : "bg-neutral-50 dark:bg-[#1B1B23] border-black/[0.06] dark:border-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:border-[#E60012]/50"
                   }`}
                 >
-                  <span className="truncate">{rm}</span>
-                  {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleRm(rm)}
+                    className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-left"
+                  >
+                    <span className="truncate">{rm}</span>
+                    {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                  {isCustom && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveCustomRm(rm);
+                      }}
+                      title={isZh ? `删除 ${rm}` : `Excluir RM ${rm}`}
+                      aria-label={`Excluir RM ${rm}`}
+                      className={`mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition ${
+                        active
+                          ? "hover:bg-white/20 text-white/90"
+                          : "hover:bg-[#E60012]/15 text-neutral-400 hover:text-[#E60012]"
+                      }`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
