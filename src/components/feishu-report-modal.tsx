@@ -104,7 +104,7 @@ function PivotPrintTable({
         <div ref={setRefs} className="bg-white text-black min-w-[420px]">
           {columnTitle !== "Tratativa" && (
             <div className="bg-white px-3.5 py-2.5 text-sm font-extrabold text-neutral-900 border-b border-neutral-200">
-              {title.replace(/^\d+\.\s*/, "")}
+              {title.replace(/^(Print\s*\d+\s*[—–-]\s*|\d+\.\s*)/i, "")}
             </div>
           )}
           <table className="w-full border-collapse text-xs">
