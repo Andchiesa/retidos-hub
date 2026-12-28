@@ -242,7 +242,7 @@ export async function POST(request: Request) {
             msg_type: "post",
             content: JSON.stringify({
               zh_cn: {
-                title: title || "Reporte J&T Express",
+                ...(title ? { title } : {}),
                 content: postContent,
               },
             }),
@@ -280,7 +280,7 @@ export async function POST(request: Request) {
             content: {
               post: {
                 zh_cn: {
-                  title: title || "Reporte J&T Express",
+                  ...(title ? { title } : {}),
                   content: postContent,
                 },
               },

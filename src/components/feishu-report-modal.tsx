@@ -470,7 +470,7 @@ export function FeishuReportModal({
         const res = await sendToFeishuWebhook({
           webhookUrl: target.url,
           secret: target.secret,
-          title: `Reporte J&T • ${unit} • Retidos • Sem movimentação`,
+          title: "",
           text: textToSend,
           images,
           mentionUsers: REPORT_MENTION_USERS,
