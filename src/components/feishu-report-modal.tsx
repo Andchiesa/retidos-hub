@@ -36,6 +36,7 @@ import {
 import { formatBRL, RESPONSAVEIS_FEISHU } from "@/data/mock-dashboard";
 
 const REPORT_MENTION_USERS: Array<{ name: string; email: string }> = [
+  // Willie
   {
     name: "Bruno Sotelo de Souza Henrique",
     email: "bruno.sotelo@jtexpress.com.br",
@@ -55,6 +56,49 @@ const REPORT_MENTION_USERS: Array<{ name: string; email: string }> = [
   {
     name: "Eduardo dos Santos Costa",
     email: "eduardo_santos@jtexpress.com.br",
+  },
+  // Assis
+  {
+    name: "Luiz Alberto Sousa Marangoni",
+    email: "luiz.marangoni@jtexpress.com.br",
+  },
+  {
+    name: "EMERSON GONCALVES",
+    email: "emerson.goncalves@jtexpress.com.br",
+  },
+  // Aurélio
+  {
+    name: "ADRIANO GUEDES DOS SANTOS",
+    email: "adriano.guedes@jtexpress.com.br",
+  },
+  {
+    name: "ELTON ROCHA SCHUMACKER",
+    email: "elton.schumacker@jtexpress.com.br",
+  },
+  {
+    name: "JEFERSON DE SOUZA FERREIRA",
+    email: "jeferson.souza@jtexpress.com.br",
+  },
+  {
+    name: "FERNANDO LIMA DOS SANTOS",
+    email: "fernando.lima@jtexpress.com.br",
+  },
+  {
+    name: "VINICIUS SILVA RODRIGUES",
+    email: "vinicius.rodrigues@jtexpress.com.br",
+  },
+  // Sunny
+  {
+    name: "ANDRE LUIZ GOMES DRUMOND",
+    email: "andre.drumond@jtexpress.com.br",
+  },
+  {
+    name: "JULIO RAMOS LIMA",
+    email: "julio.lima@jtexpress.com.br",
+  },
+  {
+    name: "RAYSAN CEZARIO DA SILVA",
+    email: "raysan.silva@jtexpress.com.br",
   },
 ];
 
