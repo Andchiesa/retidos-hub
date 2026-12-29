@@ -746,13 +746,12 @@ export default function DashboardPage() {
         <FeishuReportModal
           open={feishuOpen}
           onClose={() => setFeishuOpen(false)}
-          records={feishuRecords}
+          records={workbookData.records}
           fileName={workbookData.fileName}
           defaultSheet={scopeTab === "sem_mov" ? "Sem Mov" : "Retidos"}
           defaultUnit={unitFilter}
-          rms={
-            selectedRms.length > 0 ? selectedRms : workbookData.rms
-          }
+          defaultRm={selectedRms.length === 1 ? selectedRms[0] : "Todos"}
+          rms={workbookData.rms}
           ufs={workbookData.ufs}
           onNotify={showToast}
         />

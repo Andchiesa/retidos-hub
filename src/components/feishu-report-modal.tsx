@@ -19,6 +19,7 @@ import {
   FeishuRmName,
   loadFeishuWebhooks,
   matchFeishuRmName,
+  sendFileToFeishuChat,
   sendToFeishuWebhook,
 } from "@/lib/feishu-webhook";
 import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
@@ -57,6 +58,22 @@ const REPORT_MENTION_USERS: Array<{ name: string; email: string }> = [
   },
 ];
 
+const RM_MENTIONS_MAP: Record<FeishuRmName, string> = {
+  Willie:
+    "@Bruno Sotelo de Souza Henrique @ANA CAROLINA DE ALMEIDA GOMES @DEBORA DOS SANTOS PEREIRA @VANESA MATIAS DE CARVALHO @Eduardo dos Santos Costa",
+  Assis: "@Luiz Alberto Sousa Marangoni @EMERSON GONCALVES",
+  Aurélio:
+    "@ADRIANO GUEDES DOS SANTOS @ELTON ROCHA SCHUMACKER @JEFERSON DE SOUZA FERREIRA @FERNANDO LIMA DOS SANTOS @VINICIUS SILVA RODRIGUES",
+  Sunny:
+    "@ANDRE LUIZ GOMES DRUMOND @JULIO RAMOS LIMA @RAYSAN CEZARIO DA SILVA @FERNANDO LIMA DOS SANTOS",
+};
+
+function getMentionsForRm(rm: string): string {
+  const matched = matchFeishuRmName(rm);
+  if (matched) return RM_MENTIONS_MAP[matched];
+  return RM_MENTIONS_MAP.Willie;
+}
+
 interface FeishuReportModalProps {
   open: boolean;
   onClose: () => void;
@@ -64,6 +81,7 @@ interface FeishuReportModalProps {
   fileName?: string;
   defaultSheet: SheetKind;
   defaultUnit: string;
+  defaultRm?: string;
   rms: string[];
   ufs: string[];
   onNotify: (msg: string) => void;
@@ -196,25 +214,19 @@ export function FeishuReportModal({
   fileName,
   defaultSheet,
   defaultUnit,
+  defaultRm,
   rms,
   ufs,
   onNotify,
 }: FeishuReportModalProps) {
   const [sheet, setSheet] = useState<SheetKind>("Retidos");
   const [unit, setUnit] = useState<string>("Base");
-
-  useEffect(() => {
-    if (open) {
-      setSheet("Retidos");
-      setUnit("Base");
-    }
-  }, [open]);
-  const [rmFilter, setRmFilter] = useState<string>("Todos");
+  const [rmFilter, setRmFilter] = useState<string>(defaultRm || "Todos");
   const [ufFilter, setUfFilter] = useState<string>("Todos");
   const [valueMode, setValueMode] = useState<"auto" | "custom">("auto");
   const [minValue, setMinValue] = useState<number>(400);
   const [mentions, setMentions] = useState<string>(
-    RESPONSAVEIS_FEISHU.map((r) => r.mention).join(" ")
+    getMentionsForRm(defaultRm || "Willie")
   );
   const [copiedText, setCopiedText] = useState(false);
   const [editingReportText, setEditingReportText] = useState(false);
@@ -231,6 +243,9 @@ export function FeishuReportModal({
     if (open) {
       setSheet("Retidos");
       setUnit("Base");
+      const initRm = defaultRm || "Todos";
+      setRmFilter(initRm);
+      setMentions(getMentionsForRm(initRm));
       setCopiedSteps({});
       setEditingReportText(false);
       try {
@@ -240,7 +255,14 @@ export function FeishuReportModal({
         // ignore
       }
     }
-  }, [open]);
+  }, [open, defaultRm]);
+
+  useEffect(() => {
+    const matched = matchFeishuRmName(rmFilter);
+    if (matched) {
+      setMentions(RM_MENTIONS_MAP[matched]);
+    }
+  }, [rmFilter]);
 
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
@@ -468,35 +490,6 @@ export function FeishuReportModal({
         }
       }
 
-      const xlsxRecords = records.filter((r) => {
-        if (unit !== "Todos" && r.direcionado.toLowerCase() !== unit.toLowerCase()) {
-          return false;
-        }
-        if (rmFilter !== "Todos" && r.rm.toLowerCase() !== rmFilter.toLowerCase()) {
-          return false;
-        }
-        if (ufFilter !== "Todos" && r.uf.toLowerCase() !== ufFilter.toLowerCase()) {
-          return false;
-        }
-        return true;
-      });
-
-      let attachment: { fileName: string; base64: string } | undefined;
-      const hasRealIds = xlsxRecords.some(
-        (r) => r.remessa && !r.remessa.startsWith("SNAP-")
-      );
-      if (hasRealIds && targetEntries.some((t) => /^oc_[a-zA-Z0-9]+$/.test(t.url))) {
-        try {
-          const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
-          // Keep safely under Vercel 4.5 MB request body cap
-          if (built.base64.length < 3_600_000) {
-            attachment = { fileName: built.fileName, base64: built.base64 };
-          }
-        } catch {
-          // non-fatal: proceed with text + images
-        }
-      }
-
       let okCount = 0;
       let lastError = "";
       let lastImagesSent = 0;
@@ -510,14 +503,61 @@ export function FeishuReportModal({
           text: textToSend,
           images,
           mentionUsers: REPORT_MENTION_USERS,
-          attachment,
           appId: cfg.appId,
           appSecret: cfg.appSecret,
         });
         if (res.ok) {
           okCount += 1;
           lastImagesSent = res.imagesSent ?? 0;
-          if (res.fileSent) anyFileSent = true;
+
+          // Send binary XLSX strictly filtered to THIS target's RM + unit (Base or Franquia)
+          if (/^oc_[a-zA-Z0-9]+$/.test(target.url)) {
+            const targetRm =
+              matchFeishuRmName(target.label) ||
+              (rmFilter !== "Todos" ? matchFeishuRmName(rmFilter) : null);
+            const xlsxRecords = records.filter((r) => {
+              if (
+                unit !== "Todos" &&
+                r.direcionado.toLowerCase() !== unit.toLowerCase()
+              ) {
+                return false;
+              }
+              if (
+                targetRm &&
+                r.rm.toLowerCase() !== targetRm.toLowerCase()
+              ) {
+                return false;
+              }
+              if (
+                ufFilter !== "Todos" &&
+                r.uf.toLowerCase() !== ufFilter.toLowerCase()
+              ) {
+                return false;
+              }
+              return true;
+            });
+
+            if (
+              xlsxRecords.some(
+                (r) => r.remessa && !r.remessa.startsWith("SNAP-")
+              )
+            ) {
+              try {
+                const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
+                const fRes = await sendFileToFeishuChat({
+                  chatId: target.url,
+                  fileName: built.fileName,
+                  bytes: built.bytes,
+                  appId: cfg.appId,
+                  appSecret: cfg.appSecret,
+                });
+                if (fRes.ok) anyFileSent = true;
+                else if (fRes.error) lastError = fRes.error;
+              } catch {
+                // non-fatal
+              }
+            }
+          }
         } else if (res.error) {
           lastError = res.error;
         }
@@ -650,42 +690,10 @@ export function FeishuReportModal({
           }
         }
 
-        const stepText = `${greeting}\n\n${mentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
+        const stepMentions = getMentionsForRm(job.rmLabel);
+        const stepText = `${greeting}\n\n${stepMentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
           job.s === "Retidos" ? "retidos" : "sem movimentação"
         } (${job.u}): Em Base, Pedido sem prestação de conta e Expedido mas não chegou.\n\nSolicito que verifiquem esses casos e tomem as devidas providências com urgência.`;
-
-        // Attach the Valor-free XLSX once per group (on the 2nd message: Sem Mov)
-        let attachment: { fileName: string; base64: string } | undefined;
-        if (job.s === "Sem Mov" && /^oc_[a-zA-Z0-9]+$/.test(job.url)) {
-          const xlsxRecords = records.filter((r) => {
-            if (r.direcionado.toLowerCase() !== job.u.toLowerCase()) return false;
-            if (
-              job.rmFilterVal !== "Todos" &&
-              r.rm.toLowerCase() !== job.rmFilterVal.toLowerCase()
-            ) {
-              return false;
-            }
-            if (
-              ufFilter !== "Todos" &&
-              r.uf.toLowerCase() !== ufFilter.toLowerCase()
-            ) {
-              return false;
-            }
-            return true;
-          });
-          if (
-            xlsxRecords.some((r) => r.remessa && !r.remessa.startsWith("SNAP-"))
-          ) {
-            try {
-              const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
-              if (built.base64.length < 3_600_000) {
-                attachment = { fileName: built.fileName, base64: built.base64 };
-              }
-            } catch {
-              // non-fatal
-            }
-          }
-        }
 
         const res = await sendToFeishuWebhook({
           webhookUrl: job.url,
@@ -694,13 +702,56 @@ export function FeishuReportModal({
           text: stepText,
           images,
           mentionUsers: REPORT_MENTION_USERS,
-          attachment,
           appId: cfg.appId,
           appSecret: cfg.appSecret,
         });
 
         if (res.ok) {
           okCount += 1;
+
+          // Send binary XLSX strictly filtered to THIS RM (Col H) + THIS unit Base/Franquia (Col K) once per group (on Sem Mov)
+          if (job.s === "Sem Mov" && /^oc_[a-zA-Z0-9]+$/.test(job.url)) {
+            const xlsxRecords = records.filter((r) => {
+              if (r.direcionado.toLowerCase() !== job.u.toLowerCase()) {
+                return false;
+              }
+              if (
+                job.rmFilterVal !== "Todos" &&
+                r.rm.toLowerCase() !== job.rmFilterVal.toLowerCase()
+              ) {
+                return false;
+              }
+              if (
+                ufFilter !== "Todos" &&
+                r.uf.toLowerCase() !== ufFilter.toLowerCase()
+              ) {
+                return false;
+              }
+              return true;
+            });
+
+            if (
+              xlsxRecords.some(
+                (r) => r.remessa && !r.remessa.startsWith("SNAP-")
+              )
+            ) {
+              try {
+                const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
+                const fRes = await sendFileToFeishuChat({
+                  chatId: job.url,
+                  fileName: built.fileName,
+                  bytes: built.bytes,
+                  appId: cfg.appId,
+                  appSecret: cfg.appSecret,
+                });
+                if (!fRes.ok && fRes.error) {
+                  lastError = fRes.error;
+                }
+              } catch {
+                // non-fatal
+              }
+            }
+          }
         } else {
           failCount += 1;
           if (res.error) lastError = res.error;

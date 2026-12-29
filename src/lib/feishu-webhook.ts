@@ -156,3 +156,33 @@ export async function sendToFeishuWebhook(params: {
     error: data.error,
   };
 }
+
+export async function sendFileToFeishuChat(params: {
+  chatId: string;
+  fileName: string;
+  bytes: Uint8Array;
+  appId?: string;
+  appSecret?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const form = new FormData();
+  form.append("chatId", params.chatId);
+  if (params.appId) form.append("appId", params.appId);
+  if (params.appSecret) form.append("appSecret", params.appSecret);
+  form.append(
+    "file",
+    new Blob([params.bytes.buffer as ArrayBuffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    params.fileName
+  );
+
+  const res = await fetch("/api/feishu/send-file", {
+    method: "POST",
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+  };
+  return { ok: Boolean(res.ok && data.ok), error: data.error };
+}
