@@ -747,6 +747,7 @@ export default function DashboardPage() {
           open={feishuOpen}
           onClose={() => setFeishuOpen(false)}
           records={feishuRecords}
+          fileName={workbookData.fileName}
           defaultSheet={scopeTab === "sem_mov" ? "Sem Mov" : "Retidos"}
           defaultUnit={unitFilter}
           rms={

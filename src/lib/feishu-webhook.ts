@@ -129,9 +129,15 @@ export async function sendToFeishuWebhook(params: {
   text: string;
   images?: string[];
   mentionUsers?: Array<{ name: string; email: string }>;
+  attachment?: { fileName: string; base64: string };
   appId?: string;
   appSecret?: string;
-}): Promise<{ ok: boolean; imagesSent?: number; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  imagesSent?: number;
+  fileSent?: boolean;
+  error?: string;
+}> {
   const res = await fetch("/api/feishu/send", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -140,11 +146,13 @@ export async function sendToFeishuWebhook(params: {
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     imagesSent?: number;
+    fileSent?: boolean;
     error?: string;
   };
   return {
     ok: Boolean(res.ok && data.ok),
     imagesSent: data.imagesSent,
+    fileSent: data.fileSent,
     error: data.error,
   };
 }

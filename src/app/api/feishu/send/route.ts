@@ -112,6 +112,43 @@ async function resolveOpenIdsByEmail(
   return map;
 }
 
+async function uploadFileToFeishu(
+  apiBase: string,
+  token: string,
+  fileName: string,
+  base64: string
+): Promise<string> {
+  const cleanB64 = base64.includes(",") ? base64.split(",")[1] : base64;
+  const buffer = Buffer.from(cleanB64, "base64");
+  const form = new FormData();
+  form.append("file_type", "xlsx");
+  form.append("file_name", fileName);
+  form.append(
+    "file",
+    new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    fileName
+  );
+
+  const res = await fetch(`${apiBase}/open-apis/im/v1/files`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    code?: number;
+    msg?: string;
+    data?: { file_key?: string };
+  };
+  if (!res.ok || data.code !== 0 || !data.data?.file_key) {
+    throw new Error(
+      data.msg || `Falha ao subir planilha ${fileName} (HTTP ${res.status})`
+    );
+  }
+  return data.data.file_key;
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
@@ -121,6 +158,7 @@ export async function POST(request: Request) {
       text?: string;
       images?: string[];
       mentionUsers?: Array<{ name: string; email: string }>;
+      attachment?: { fileName: string; base64: string };
       appId?: string;
       appSecret?: string;
     };
@@ -266,10 +304,42 @@ export async function POST(request: Request) {
         );
       }
 
+      let fileSent = false;
+      if (body.attachment?.fileName && body.attachment?.base64) {
+        const fileKey = await uploadFileToFeishu(
+          apiBase,
+          cachedToken,
+          body.attachment.fileName,
+          body.attachment.base64
+        );
+        const fileMsgRes = await fetch(
+          `${apiBase}/open-apis/im/v1/messages?receive_id_type=chat_id`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${cachedToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              receive_id: webhookUrl,
+              msg_type: "file",
+              content: JSON.stringify({ file_key: fileKey }),
+            }),
+          }
+        );
+        const fileMsgData = (await fileMsgRes.json().catch(() => ({}))) as {
+          code?: number;
+        };
+        if (fileMsgRes.ok && fileMsgData.code === 0) {
+          fileSent = true;
+        }
+      }
+
       return NextResponse.json({
         ok: true,
         imagesSent: imageKeys.length,
         mentionsResolved: openIdMap.size,
+        fileSent,
       });
     }
 

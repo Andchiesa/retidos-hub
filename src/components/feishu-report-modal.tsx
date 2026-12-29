@@ -22,6 +22,7 @@ import {
 import { FeishuWebhookModal } from "@/components/feishu-webhook-modal";
 import { PillDropdown } from "@/components/pill-dropdown";
 import {
+  buildTreatedReportWorkbook,
   CRITICAL_TRATATIVAS,
   groupByBaseForTratativa,
   groupByTratativa,
@@ -58,6 +59,7 @@ interface FeishuReportModalProps {
   open: boolean;
   onClose: () => void;
   records: ShipmentRecord[];
+  fileName?: string;
   defaultSheet: SheetKind;
   defaultUnit: string;
   rms: string[];
@@ -189,6 +191,7 @@ export function FeishuReportModal({
   open,
   onClose,
   records,
+  fileName,
   defaultSheet,
   defaultUnit,
   rms,
@@ -462,9 +465,39 @@ export function FeishuReportModal({
         }
       }
 
+      const xlsxRecords = records.filter((r) => {
+        if (unit !== "Todos" && r.direcionado.toLowerCase() !== unit.toLowerCase()) {
+          return false;
+        }
+        if (rmFilter !== "Todos" && r.rm.toLowerCase() !== rmFilter.toLowerCase()) {
+          return false;
+        }
+        if (ufFilter !== "Todos" && r.uf.toLowerCase() !== ufFilter.toLowerCase()) {
+          return false;
+        }
+        return true;
+      });
+
+      let attachment: { fileName: string; base64: string } | undefined;
+      const hasRealIds = xlsxRecords.some(
+        (r) => r.remessa && !r.remessa.startsWith("SNAP-")
+      );
+      if (hasRealIds && targetEntries.some((t) => /^oc_[a-zA-Z0-9]+$/.test(t.url))) {
+        try {
+          const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
+          // Keep safely under Vercel 4.5 MB request body cap
+          if (built.base64.length < 3_600_000) {
+            attachment = { fileName: built.fileName, base64: built.base64 };
+          }
+        } catch {
+          // non-fatal: proceed with text + images
+        }
+      }
+
       let okCount = 0;
       let lastError = "";
       let lastImagesSent = 0;
+      let anyFileSent = false;
 
       for (const target of targetEntries) {
         const res = await sendToFeishuWebhook({
@@ -474,12 +507,14 @@ export function FeishuReportModal({
           text: textToSend,
           images,
           mentionUsers: REPORT_MENTION_USERS,
+          attachment,
           appId: cfg.appId,
           appSecret: cfg.appSecret,
         });
         if (res.ok) {
           okCount += 1;
           lastImagesSent = res.imagesSent ?? 0;
+          if (res.fileSent) anyFileSent = true;
         } else if (res.error) {
           lastError = res.error;
         }
@@ -488,8 +523,9 @@ export function FeishuReportModal({
       if (okCount > 0) {
         setCopiedSteps((prev) => ({ ...prev, text: true }));
         const imgNote = lastImagesSent > 0 ? ` + ${lastImagesSent} prints` : "";
+        const fileNote = anyFileSent ? " + planilha .xlsx (s/ Valor)" : "";
         onNotify(
-          `Reporte (${unit} • ${sheet}${imgNote}) enviado para ${okCount} grupo(s) no Feishu!`
+          `Reporte (${unit} • ${sheet}${imgNote}${fileNote}) enviado para ${okCount} grupo(s) no Feishu!`
         );
       } else {
         onNotify(
@@ -545,6 +581,58 @@ export function FeishuReportModal({
             >
               <Settings2 className="h-3.5 w-3.5" />
               Webhooks
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const xlsxRecords = records.filter((r) => {
+                  if (
+                    unit !== "Todos" &&
+                    r.direcionado.toLowerCase() !== unit.toLowerCase()
+                  ) {
+                    return false;
+                  }
+                  if (
+                    rmFilter !== "Todos" &&
+                    r.rm.toLowerCase() !== rmFilter.toLowerCase()
+                  ) {
+                    return false;
+                  }
+                  if (
+                    ufFilter !== "Todos" &&
+                    r.uf.toLowerCase() !== ufFilter.toLowerCase()
+                  ) {
+                    return false;
+                  }
+                  return true;
+                });
+                if (
+                  !xlsxRecords.some(
+                    (r) => r.remessa && !r.remessa.startsWith("SNAP-")
+                  )
+                ) {
+                  onNotify(
+                    "Importe a planilha detalhada do dia para gerar o arquivo sem Valor."
+                  );
+                  return;
+                }
+                const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
+                const blob = new Blob([built.bytes.buffer as ArrayBuffer], {
+                  type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = built.fileName;
+                a.click();
+                URL.revokeObjectURL(url);
+                onNotify(`Planilha "${built.fileName}" (sem coluna Valor) baixada!`);
+              }}
+              title="Baixar planilha tratada do dia sem a coluna Valor"
+              className="pill-btn h-9 px-3 bg-neutral-100 dark:bg-[#1F1F28] text-neutral-700 dark:text-neutral-200 hover:text-[#E60012] text-[11px] font-bold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Planilha s/ Valor
             </button>
             <button
               type="button"

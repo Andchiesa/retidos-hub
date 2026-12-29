@@ -10,12 +10,50 @@ export interface ShipmentRecord {
   origem: string;
   tratativa: string;
   motorista: string;
+  data?: string;
   rm: string;
   supervisor: string;
   uf: string;
   direcionado: string;
   valor: number;
   count?: number;
+}
+
+export const OFFICIAL_RMS = ["Assis", "Aurélio", "Sunny", "Willie"] as const;
+
+export function normalizeOfficialRm(raw: unknown): string | null {
+  const s = normalizeText(raw);
+  if (!s) return null;
+  const clean = s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (clean === "assis") return "Assis";
+  if (clean === "aurelio") return "Aurélio";
+  if (clean === "sunny") return "Sunny";
+  if (clean === "willie") return "Willie";
+  return null;
+}
+
+function normalizeRemessaId(val: unknown): string {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return Math.trunc(val).toString();
+  }
+  const s = normalizeText(val).replace(/\s+/g, "");
+  if (/^\d+\.0+$/.test(s)) return s.split(".")[0];
+  return s;
+}
+
+function formatExcelDate(val: unknown): string {
+  if (typeof val === "number" && val > 25000 && val < 80000) {
+    const parsed = XLSX.SSF.parse_date_code(val);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const dd = String(parsed.d).padStart(2, "0");
+      const mm = String(parsed.m).padStart(2, "0");
+      return `${dd}/${mm}/${parsed.y}`;
+    }
+  }
+  return normalizeText(val);
 }
 
 export interface ParsedWorkbookData {
@@ -128,7 +166,9 @@ export async function parseRetidosWorkbook(
     }
 
     for (const row of rows) {
-      const remessa = normalizeText(findColumn(row, ["Remessa", "Waybill", "Pedido"]));
+      const remessa = normalizeRemessaId(
+        findColumn(row, ["Remessa", "Waybill", "Pedido"])
+      );
       const tratativa = normalizeText(findColumn(row, ["Tratativa"]));
       const base = normalizeText(
         findColumn(row, [
@@ -141,6 +181,9 @@ export async function parseRetidosWorkbook(
 
       if (!remessa && !tratativa && !base) continue;
 
+      const officialRm = normalizeOfficialRm(findColumn(row, ["RM"]));
+      if (!officialRm) continue;
+
       records.push({
         sheet: kind,
         remessa: remessa || "-",
@@ -151,10 +194,13 @@ export async function parseRetidosWorkbook(
         origem: normalizeText(findColumn(row, ["Origem do Pedido", "Origem"])),
         tratativa: tratativa || "Sem Tratativa",
         motorista: normalizeText(findColumn(row, ["Motorista"])),
-        rm: normalizeText(findColumn(row, ["RM"])) || "Não informado",
+        data: formatExcelDate(findColumn(row, ["Data"])),
+        rm: officialRm,
         supervisor: normalizeText(findColumn(row, ["Supervisor"])),
         uf: normalizeText(findColumn(row, ["UF"])),
-        direcionado: normalizeText(findColumn(row, ["direcionado", "Direcionado"])) || "Outros",
+        direcionado:
+          normalizeText(findColumn(row, ["direcionado", "Direcionado"])) ||
+          "Outros",
         valor: parseNumericValue(findColumn(row, ["Valor", "Value"])),
       });
     }
@@ -223,4 +269,131 @@ export function groupByBaseForTratativa(
       valor: stats.valor,
     }))
     .sort((a, b) => b.valor - a.valor);
+}
+
+export function getReportXlsxFileName(sourceFileName?: string): string {
+  const m = sourceFileName?.match(/(\d{1,2})[-_./](\d{1,2})/);
+  if (m) {
+    const dd = m[1].padStart(2, "0");
+    const mm = m[2].padStart(2, "0");
+    return `Retidos e Sem Mov - ${dd}-${mm}.xlsx`;
+  }
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  return `Retidos e Sem Mov - ${dd}-${mm}.xlsx`;
+}
+
+export function buildTreatedReportWorkbook(
+  records: ShipmentRecord[],
+  sourceFileName?: string
+): { fileName: string; base64: string; bytes: Uint8Array } {
+  const wb = XLSX.utils.book_new();
+
+  const buildSheet = (kind: SheetKind) => {
+    const subset = records.filter(
+      (r) => r.sheet === kind && r.remessa && !r.remessa.startsWith("SNAP-")
+    );
+    const header =
+      kind === "Retidos"
+        ? [
+            "Remessa",
+            "Tempo de retenção",
+            "Nome da base de entrega",
+            "Origem do Pedido",
+            "Tratativa",
+            "Motorista",
+            "Data",
+            "RM",
+            "Supervisor",
+            "UF",
+            "direcionado",
+          ]
+        : [
+            "Remessa",
+            "Days",
+            "Origem",
+            "Unidade responsável",
+            "Tratativa",
+            "Motorista",
+            "Data",
+            "RM",
+            "Supervisor",
+            "UF",
+            "direcionado",
+          ];
+
+    const aoa: Array<Array<string | number>> = [header];
+    for (const r of subset) {
+      const numId = /^\d{6,15}$/.test(r.remessa) ? Number(r.remessa) : r.remessa;
+      if (kind === "Retidos") {
+        aoa.push([
+          numId,
+          r.aging,
+          r.base,
+          r.origem,
+          r.tratativa,
+          r.motorista,
+          r.data || "",
+          r.rm,
+          r.supervisor,
+          r.uf,
+          r.direcionado,
+        ]);
+      } else {
+        aoa.push([
+          numId,
+          r.aging,
+          r.origem,
+          r.base,
+          r.tratativa,
+          r.motorista,
+          r.data || "",
+          r.rm,
+          r.supervisor,
+          r.uf,
+          r.direcionado,
+        ]);
+      }
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    // Force Column A (Remessa) as integer number without decimals
+    for (let rowIdx = 1; rowIdx < aoa.length; rowIdx++) {
+      const addr = XLSX.utils.encode_cell({ r: rowIdx, c: 0 });
+      const cell = ws[addr];
+      if (cell && cell.t === "n") {
+        cell.z = "0";
+      }
+    }
+    ws["!cols"] = [
+      { wch: 18 },
+      { wch: 22 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 28 },
+      { wch: 18 },
+      { wch: 12 },
+      { wch: 10 },
+      { wch: 14 },
+      { wch: 6 },
+      { wch: 12 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, kind);
+  };
+
+  buildSheet("Retidos");
+  buildSheet("Sem Mov");
+
+  const fileName = getReportXlsxFileName(sourceFileName);
+  const bytes = new Uint8Array(
+    XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true })
+  );
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  const base64 = btoa(binary);
+  return { fileName, base64, bytes };
 }
