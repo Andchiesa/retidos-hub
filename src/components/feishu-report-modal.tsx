@@ -14,7 +14,9 @@ import {
   X,
 } from "lucide-react";
 import {
+  FEISHU_RMS,
   FeishuChannelId,
+  FeishuRmName,
   loadFeishuWebhooks,
   matchFeishuRmName,
   sendToFeishuWebhook,
@@ -222,6 +224,7 @@ export function FeishuReportModal({
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
   const [targetChannel, setTargetChannel] = useState<FeishuChannelId>("teste");
   const [sendingFeishu, setSendingFeishu] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const tableRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
 
   useEffect(() => {
@@ -537,6 +540,191 @@ export function FeishuReportModal({
     }
   };
 
+  const handleSendAllReports = async () => {
+    const cfg = loadFeishuWebhooks();
+    const steps: Array<{ u: "Base" | "Franquia"; s: SheetKind }> = [
+      { u: "Base", s: "Retidos" },
+      { u: "Base", s: "Sem Mov" },
+      { u: "Franquia", s: "Retidos" },
+      { u: "Franquia", s: "Sem Mov" },
+    ];
+
+    type Job = {
+      rmLabel: string;
+      rmFilterVal: string;
+      u: "Base" | "Franquia";
+      s: SheetKind;
+      url: string;
+      secret?: string;
+    };
+
+    const jobs: Job[] = [];
+
+    if (targetChannel === "teste") {
+      if (!cfg.teste.url.trim()) {
+        setWebhookModalOpen(true);
+        onNotify("Configure o Grupo de Teste em Webhooks antes de disparar.");
+        return;
+      }
+      const targetRmLabel = rmFilter !== "Todos" ? rmFilter : "Todos";
+      for (const st of steps) {
+        jobs.push({
+          rmLabel: targetRmLabel,
+          rmFilterVal: rmFilter,
+          u: st.u,
+          s: st.s,
+          url: cfg.teste.url.trim(),
+          secret: cfg.teste.secret,
+        });
+      }
+    } else {
+      const matched = rmFilter !== "Todos" ? matchFeishuRmName(rmFilter) : null;
+      const targetRms: FeishuRmName[] = matched ? [matched] : [...FEISHU_RMS];
+      for (const rmName of targetRms) {
+        for (const st of steps) {
+          const unitKey = st.u === "Base" ? "base" : "franquia";
+          const entry = cfg.rms[rmName][unitKey];
+          if (entry.url.trim()) {
+            jobs.push({
+              rmLabel: rmName,
+              rmFilterVal: rmName,
+              u: st.u,
+              s: st.s,
+              url: entry.url.trim(),
+              secret: entry.secret,
+            });
+          }
+        }
+      }
+    }
+
+    if (jobs.length === 0) {
+      setWebhookModalOpen(true);
+      onNotify(
+        "Nenhum grupo configurado em Webhooks para o(s) RM(s) selecionado(s)."
+      );
+      return;
+    }
+
+    const prevRm = rmFilter;
+    const prevUnit = unit;
+    const prevSheet = sheet;
+
+    setSendingFeishu(true);
+    let okCount = 0;
+    let failCount = 0;
+    let lastError = "";
+
+    const waitRender = () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => setTimeout(resolve, 220))
+        )
+      );
+
+    try {
+      for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i];
+        setBatchProgress(
+          `${i + 1}/${jobs.length} • ${job.rmLabel} (${job.u} • ${job.s})`
+        );
+
+        setRmFilter(job.rmFilterVal);
+        setUnit(job.u);
+        setSheet(job.s);
+        await waitRender();
+
+        const images: string[] = [];
+        if (cfg.appId?.trim() && cfg.appSecret?.trim()) {
+          for (const el of tableRefs.current) {
+            if (!el) continue;
+            try {
+              const dataUrl = await toPng(el, {
+                pixelRatio: 1.5,
+                backgroundColor: "#ffffff",
+              });
+              images.push(dataUrl);
+            } catch {
+              // skip table if capture fails
+            }
+          }
+        }
+
+        const stepText = `${greeting}\n\n${mentions}\n\nQuantidades e valores de casos classificados como problemáticos dos ${
+          job.s === "Retidos" ? "retidos" : "sem movimentação"
+        } (${job.u}): Em Base, Pedido sem prestação de conta e Expedido mas não chegou.\n\nSolicito que verifiquem esses casos e tomem as devidas providências com urgência.`;
+
+        // Attach the Valor-free XLSX once per group (on the 2nd message: Sem Mov)
+        let attachment: { fileName: string; base64: string } | undefined;
+        if (job.s === "Sem Mov" && /^oc_[a-zA-Z0-9]+$/.test(job.url)) {
+          const xlsxRecords = records.filter((r) => {
+            if (r.direcionado.toLowerCase() !== job.u.toLowerCase()) return false;
+            if (
+              job.rmFilterVal !== "Todos" &&
+              r.rm.toLowerCase() !== job.rmFilterVal.toLowerCase()
+            ) {
+              return false;
+            }
+            if (
+              ufFilter !== "Todos" &&
+              r.uf.toLowerCase() !== ufFilter.toLowerCase()
+            ) {
+              return false;
+            }
+            return true;
+          });
+          if (
+            xlsxRecords.some((r) => r.remessa && !r.remessa.startsWith("SNAP-"))
+          ) {
+            try {
+              const built = buildTreatedReportWorkbook(xlsxRecords, fileName);
+              if (built.base64.length < 3_600_000) {
+                attachment = { fileName: built.fileName, base64: built.base64 };
+              }
+            } catch {
+              // non-fatal
+            }
+          }
+        }
+
+        const res = await sendToFeishuWebhook({
+          webhookUrl: job.url,
+          secret: job.secret,
+          title: "",
+          text: stepText,
+          images,
+          mentionUsers: REPORT_MENTION_USERS,
+          attachment,
+          appId: cfg.appId,
+          appSecret: cfg.appSecret,
+        });
+
+        if (res.ok) {
+          okCount += 1;
+        } else {
+          failCount += 1;
+          if (res.error) lastError = res.error;
+        }
+      }
+
+      if (failCount === 0) {
+        onNotify(
+          `Disparo automático concluído: ${okCount}/${jobs.length} reportes enviados no Feishu!`
+        );
+      } else {
+        onNotify(
+          `Concluído com avisos: ${okCount} enviados, ${failCount} falha(s) (${lastError || "verifique os grupos"}).`
+        );
+      }
+    } finally {
+      setRmFilter(prevRm);
+      setUnit(prevUnit);
+      setSheet(prevSheet);
+      setBatchProgress(null);
+      setSendingFeishu(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-6">
       <FeishuWebhookModal
@@ -638,10 +826,25 @@ export function FeishuReportModal({
               type="button"
               disabled={sendingFeishu}
               onClick={handleSendFeishuReport}
+              title="Envia apenas o reporte selecionado na tela atual"
+              className="pill-btn h-9 px-3.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 hover:opacity-90 text-xs font-bold disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendingFeishu && !batchProgress ? "Enviando..." : "Enviar Atual"}
+            </button>
+            <button
+              type="button"
+              disabled={sendingFeishu}
+              onClick={handleSendAllReports}
+              title="Envia automaticamente os 4 reportes (Base + Franquia • Retidos + Sem Mov) para o RM filtrado ou para todos os RMs configurados"
               className="pill-btn h-9 px-4 bg-[#E60012] hover:bg-[#C80010] text-white text-xs font-bold shadow-crimson-glow disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
-              {sendingFeishu ? "Enviando..." : "Enviar Feishu"}
+              {batchProgress
+                ? `Enviando ${batchProgress}`
+                : rmFilter === "Todos"
+                  ? "Enviar Todos os RMs"
+                  : `Enviar Todos (${rmFilter})`}
             </button>
             <button
               type="button"
