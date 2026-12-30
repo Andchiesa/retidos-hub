@@ -1165,7 +1165,7 @@ export default function DashboardPage() {
                   </button>
 
                   {dateMenuOpen && (
-                    <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white/95 dark:bg-[#141419]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-4 z-50 space-y-3.5">
+                    <div className="fixed inset-x-3 top-24 sm:top-auto sm:inset-x-auto sm:absolute sm:left-0 lg:left-auto lg:right-0 sm:mt-2 sm:w-80 max-w-[calc(100vw-1.5rem)] max-h-[75vh] overflow-y-auto rounded-2xl bg-white/95 dark:bg-[#141419]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-4 z-[90] space-y-3.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                           Consultar Dia ou Período

@@ -51,7 +51,7 @@ export function LanguageToggle() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-white/95 dark:bg-[#141419]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-1.5 z-50">
+        <div className="fixed right-3 top-16 sm:top-auto sm:right-0 sm:absolute sm:mt-2 w-48 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white/95 dark:bg-[#141419]/95 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-1.5 z-[90]">
           {OPTIONS.map((opt) => {
             const isSelected = opt.id === lang;
             return (
